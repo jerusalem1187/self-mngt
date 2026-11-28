@@ -69,7 +69,7 @@ export function renderToday(root, ctx) {
 
   const minutes = [...new Set([f.need, 20, 30, 45, 60])].sort((a, b) => a - b);
   const chip = (k, m) => h("button", { type: "button", class: "btn", data: { act: `floor-${k}-${m}` },
-    on: { click: () => actions.log("floor", { kind: k, minutes: m }) } }, `${m} 分钟`);
+    on: { click: () => actions.log("floor", { kind: k, minutes: m }) } }, h("b", { class: "num" }, String(m)), " ", h("small", {}, "分钟"));
   const custom = h("input", { type: "number", inputmode: "numeric", min: "1", max: "600", class: "field", placeholder: "自定义分钟数",
     "aria-label": "自定义分钟数", data: { draft: "minutes" } });
   const logCustom = () => {

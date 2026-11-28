@@ -1,5 +1,8 @@
-/* App shell and controls. Colours, type and the board components come from theme.css
-   (generated from lifesci/theme.py and lifesci/dash_v2.py). Layout is by width class only:
+/* App shell, controls and the skin. Colour tokens come from theme.css (generated from
+   lifesci/theme_app.py); the board components there come from lifesci/dash_v2.py and are
+   restyled below. The look: terminal colours (black page, amber data, crimson tool bar, grey
+   buttons, blue for the selected item) with serif headlines and hairline rules.
+   Layout is by width class only:
      under 600px   one column, bottom tab bar            (a folded cover screen)
      600px and up  two panes: Today | the active screen  (an unfolded inner screen, split view)
      720px and up  the tab bar becomes a side rail
@@ -11,124 +14,225 @@ body.app{overflow:hidden;overscroll-behavior:none}
 button,input,textarea{font:inherit;color:inherit}
 button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .noscript{padding:var(--s4)}
+a{color:var(--lnk)}
+code,.num{font-family:var(--mono)}
+/* Two rings, so the focus mark shows on the page and on every filled bar and button. */
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:0;box-shadow:0 0 0 2px var(--focus-in)}
 
 .shell{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;height:100vh;height:100dvh}
-.top{border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top,0px)}
-.top-row{display:flex;align-items:center;gap:var(--s2);min-height:52px;
+.top{padding-top:env(safe-area-inset-top,0px)}
+.top-row{display:flex;align-items:center;gap:var(--s3);min-height:52px;
   padding:0 max(var(--s4),env(safe-area-inset-right,0px)) 0 max(var(--s4),env(safe-area-inset-left,0px))}
-.top .brand{margin-right:auto}
-.demo{padding:var(--s1) var(--s4);background:var(--amber-soft);color:var(--amber-ink);font-size:var(--fs-sm);font-weight:600;text-align:center}
+/* The command line: a cursor block, the app name, and a short code for the screen in view. */
+.top .brand{flex:1;min-width:0;margin-right:0;display:flex;align-items:center;gap:var(--s2);min-height:32px;padding:0 var(--s2);
+  border:1px solid var(--cmd);font:400 var(--fs-sm)/1 var(--mono);letter-spacing:.02em;color:var(--accent-ink)}
+.top .brand::before{content:"";flex:none;width:9px;height:16px;background:var(--cur)}
+.top .brand::after{content:"TDY";color:var(--ink2)}
+body[data-screen=recall] .top .brand::after{content:"RCL"}
+body[data-screen=rules] .top .brand::after{content:"RUL"}
+body[data-screen=board] .top .brand::after{content:"BRD"}
+body[data-screen=settings] .top .brand::after{content:"SET"}
+.top .chip{min-height:0;padding:0;background:none;color:var(--ink);font:400 var(--fs-xs)/1.3 var(--mono)}
+.demo{padding:0 max(var(--s4),env(safe-area-inset-right,0px)) var(--s2) max(var(--s4),env(safe-area-inset-left,0px));
+  color:var(--ink);font:400 var(--fs-xs)/1.5 var(--mono)}
 .demo[hidden]{display:none}
-.syncchip{min-height:48px;padding:0 var(--s3);border:0;border-radius:var(--r-pill);background:var(--sunken);color:var(--ink2);font-size:var(--fs-sm);font-weight:600;cursor:pointer}
+.syncchip{min-height:48px;padding:0 var(--s3);border:0;border-radius:0;background:var(--btn);color:var(--on-btn);font-size:var(--fs-sm);font-weight:600;cursor:pointer}
 
 .panes{min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+/* No side padding: bars and header rows run edge to edge, the blocks between them pad themselves. */
 .screen{display:none;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;container-type:inline-size;
-  padding:var(--s4) max(var(--s4),env(safe-area-inset-right,0px)) var(--s6) max(var(--s4),env(safe-area-inset-left,0px))}
+  padding:0 env(safe-area-inset-right,0px) var(--s6) env(safe-area-inset-left,0px)}
 body[data-screen=today] #today,body[data-screen=recall] #recall,body[data-screen=rules] #rules,
 body[data-screen=board] #board,body[data-screen=settings] #settings{display:block}
-.col{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s4);max-width:640px;margin:0 auto}
+.col{display:grid;grid-template-columns:minmax(0,1fr);gap:0;max-width:640px;margin:0 auto}
+.col>.btn{margin:0 var(--s4) var(--s4)}
+.col>.note,.col>.empty,.col>.notice{padding:var(--s3) var(--s4)}
 
-.tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--surface);border-top:1px solid var(--line);
+/* A strip of grey buttons, numbered; the one in view is blue. */
+.tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;counter-reset:tab;background:var(--bg);
   padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
-.tabs button{display:grid;justify-items:center;align-content:center;gap:2px;min-height:60px;padding:6px 2px;border:0;background:none;
-  color:var(--ink2);font-size:var(--fs-xs);font-weight:600;cursor:pointer}
-.tabs button svg{width:26px;height:26px;padding:1px 0;border-radius:var(--r-pill)}
-.tabs button[aria-current=page]{color:var(--accent-ink)}
-.tabs button[aria-current=page] svg{background:var(--accent-soft);width:52px;padding:1px 13px}
+.tabs button{counter-increment:tab;display:flex;align-items:center;justify-content:center;gap:3px;min-height:52px;padding:0 2px;border:0;
+  background:var(--tab);color:var(--on-tab);font-size:var(--fs-sm);font-weight:600;cursor:pointer}
+.tabs button::before{content:counter(tab) ")";font:400 var(--fs-xs)/1 var(--mono)}
+.tabs button svg{display:none}
+.tabs button[aria-current=page]{background:var(--sel);color:var(--on-sel)}
 
 /* ---- controls ---- */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);min-height:48px;padding:0 var(--s4);
-  border:1.5px solid var(--ink3);border-radius:14px;background:var(--surface);color:var(--ink);font-weight:600;
+  border:1px solid var(--btn);border-radius:0;background:var(--btn);color:var(--on-btn);font-weight:600;
   text-decoration:none;cursor:pointer;line-height:1.3;text-align:center}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
-.btn.soft{background:var(--accent-soft);border-color:transparent;color:var(--accent-ink)}
-.btn.big{min-height:60px;font-size:var(--fs-lg);border-radius:16px}
+.btn.primary{background:var(--sel);border-color:var(--sel);color:var(--on-sel)}
+.btn.big{min-height:56px}
+/* The one main action on a screen. 19px bold: the label counts as large text on this blue. */
+.col>.btn.primary.big,summary.btn.soft.big{justify-content:space-between;min-height:60px;background:var(--promo);border-color:var(--promo);
+  color:var(--on-promo);font-size:1.1875rem;font-weight:700;text-align:left}
+.col>.btn.primary.big::after,summary.btn.soft.big::after{content:"<GO>";flex:none;color:var(--go);font:400 var(--fs-xs)/1 var(--mono)}
 .btn.wide{display:flex;width:100%}
 .btn.small{min-height:48px;padding:0 var(--s3);font-size:var(--fs-sm)}
 .btn:active{transform:scale(.985)}
-.field{min-height:48px;min-width:0;padding:0 var(--s3);border:1.5px solid var(--ink3);border-radius:var(--r-in);background:var(--surface);color:var(--ink);font-size:1rem;font-weight:400}
-.field::placeholder{color:var(--ink3)}
-.area{padding:var(--s3);font-family:var(--mono);font-size:var(--fs-sm);line-height:1.5;resize:vertical;width:100%}
-.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:var(--s2)}
-.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2)}
-.trio{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2)}
+.btn .chev,summary .chev{color:currentColor}
+/* An input is a solid amber bar with black text. The element is 48px tall for the finger;
+   the transparent top and bottom borders leave a 30px bar to look at. */
+.field{min-height:48px;min-width:0;padding:0 var(--s2);border:solid transparent;border-width:9px 0;border-radius:0;
+  background:var(--fld) padding-box;box-shadow:inset 0 0 0 1px var(--fld-edge);color:var(--on-fld);caret-color:var(--on-fld);
+  font:400 var(--fs-md)/1.2 var(--mono)}
+.field::placeholder{color:var(--fld-hint);opacity:1}
+.field:focus-visible{outline-offset:-7px;box-shadow:inset 0 0 0 2px var(--on-fld)}
+.area{padding:var(--s3);border:1px solid var(--ink3);background:var(--bg);box-shadow:none;color:var(--accent-ink);caret-color:var(--accent-ink);
+  font-size:var(--fs-sm);line-height:1.5;resize:vertical;width:100%}
+.area::placeholder{color:var(--ink3)}
+.area:focus-visible{outline-offset:2px;box-shadow:0 0 0 2px var(--focus-in)}
+.chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(48px,1fr))}
+.chips .btn{flex-direction:column;gap:3px;min-height:56px;padding:0;border:0;border-left:1px solid var(--line);background:none;color:var(--accent-ink)}
+.chips .btn b{font:700 1.25rem/1 var(--mono)}
+.chips .btn small{font-size:var(--fs-xs);font-weight:400;line-height:1;color:var(--ink2)}
+.duo,.trio{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px}
+.duo>:only-child{grid-column:1 / -1}
 .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--s2)}
 
+.card{border:0;border-radius:0;background:none;box-shadow:none}
 .pad{padding:var(--s4);display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s3)}
-.card-h{font-size:var(--fs-md);font-weight:700}
-.group{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s2)}
-.group h3{font-size:var(--fs-sm);font-weight:600;color:var(--ink2)}
-.screen-h{display:grid;gap:2px;padding:0 var(--s1)}
-.screen-h h1{font-size:var(--fs-xl);font-weight:800;line-height:1.3}
+.card-h{margin:calc(-1 * var(--s4)) calc(-1 * var(--s4)) 0;padding:var(--s2) var(--s4);background:var(--hdr);color:var(--on-hdr);font-size:var(--fs-sm);font-weight:700}
+/* A labelled row: the name on the left, its buttons on the right, a hairline under it. */
+.group{display:grid;grid-template-columns:4.75em minmax(0,1fr);align-items:center;gap:var(--s2) var(--s3);padding-bottom:var(--s3);border-bottom:1px solid var(--line)}
+.group h3{font-size:var(--fs-sm);font-weight:600}
+.group>.row,.group>.btn{grid-column:2}
+/* A narrow pane (half of an unfolded screen): the name goes above, so five minute buttons still fit in one row. */
+@container (max-width:359px){
+  .group{grid-template-columns:minmax(0,1fr)}
+  .group>.row,.group>.btn{grid-column:1}
+}
+/* The bar under the command line: screen title at the right, one line about the screen at the left. */
+.screen-h{display:flex;flex-direction:row-reverse;align-items:center;justify-content:space-between;gap:var(--s3);min-height:36px;
+  padding:var(--s1) var(--s4);background:var(--bar);color:var(--on-bar)}
+.screen-h h1{flex:none;font-size:var(--fs-sm);font-weight:700;line-height:1.3}
+.screen-h .muted{min-width:0;color:var(--on-bar);font:400 var(--fs-xs)/1.4 var(--mono)}
 
 details.more>summary{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);min-height:48px;padding:0 var(--s3);
-  border-radius:var(--r-in);background:var(--sunken);color:var(--ink);font-weight:600;cursor:pointer;list-style:none}
+  border-radius:0;background:var(--btn);color:var(--on-btn);font-weight:600;cursor:pointer;list-style:none}
 details.more>summary::-webkit-details-marker{display:none}
 details.more[open]>summary .chev{transform:rotate(180deg)}
 details.more[open]>summary{margin-bottom:var(--s2)}
 details.more{display:block}
 details.more>*:not(summary){margin-top:var(--s2)}
 
-.mark{display:inline-flex;align-items:center;gap:5px;min-height:24px;padding:0 var(--s2);border-radius:var(--r-pill);font-size:var(--fs-xs);font-weight:600;white-space:nowrap;background:var(--sunken);color:var(--ink2)}
-.mark::before{content:"";width:8px;height:8px;border-radius:999px;border:2px solid currentColor}
-.mark.sent{background:var(--accent-soft);color:var(--accent-ink)}
+.mark{display:inline-flex;align-items:center;gap:5px;min-height:24px;padding:0 var(--s2);border:1px solid var(--ink3);border-radius:0;
+  font:400 var(--fs-xs)/1 var(--mono);white-space:nowrap;color:var(--ink2)}
+.mark::before{content:"";width:8px;height:8px;border:2px solid currentColor}
+.mark.sent{border-color:var(--accent-ink);color:var(--accent-ink)}
 .mark.sent::before{background:currentColor}
 .mark.in::before{display:none}
-.entries{display:grid;gap:var(--s2)}
-.entries li{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);min-height:48px;padding:var(--s1) var(--s3);background:var(--sunken);border-radius:var(--r-in)}
+.entries{display:grid;gap:1px}
+.entries li{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);min-height:48px;padding:var(--s1) var(--s3);background:var(--sunken)}
 .entry-t{margin-right:auto;font-weight:600}
 
 /* ---- Today ---- */
-.app .hero{grid-template-columns:minmax(0,1fr);padding:var(--s5) var(--s4)}
-.app .hero h1{font-size:clamp(1.75rem,7.5cqi,2.375rem)}
+.app .hero{grid-template-columns:minmax(0,1fr);gap:0;padding:0 0 var(--s4);border-radius:0;background:none}
+.app .hero-main{gap:var(--s3)}
+.app .hero-main>*{margin:0 var(--s4)}
+.app .eyebrow{min-height:36px;margin:0 0 var(--s2);padding:var(--s1) var(--s4);background:var(--bar);color:var(--on-bar);font:400 var(--fs-xs)/1.3 var(--mono)}
+.app .eyebrow .chip{min-height:24px;padding:0 var(--s2);font:700 var(--fs-xs)/1 var(--font)}
+.app .hero h1{font:900 clamp(2rem,9.5cqi,2.75rem)/1.15 var(--serif);letter-spacing:0;text-wrap:balance}
+.app .hero-say{font-family:var(--serif);font-size:1.0625rem}
+.app .hero-link{color:var(--lnk);font-style:italic}
 
 /* ---- Recall ---- */
-.quiz-meta{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2)}
-.quiz-meta .muted{margin-left:auto}
-.quiz-meta .cid{margin:0}
-.question{font-size:var(--fs-xl);line-height:1.45;font-weight:700}
+.quiz-meta{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--s2) var(--s3)}
+.quiz-meta .muted{margin-left:auto;font-size:var(--fs-xs)}
+.quiz-meta .cid{order:-1;margin:0;color:var(--accent-ink)}
+.badge{min-width:0;min-height:0;padding:0;background:none;color:var(--ink2);font:400 var(--fs-xs)/1.5 var(--mono)}
+.question{font:900 1.625rem/1.3 var(--serif);text-wrap:balance}
 .reveal>summary{list-style:none;display:flex;width:100%}
 .reveal>summary::-webkit-details-marker{display:none}
 .reveal[open]>summary{display:none}
-.answer{background:var(--sunken);border-radius:var(--r-in);padding:var(--s4);font-size:var(--fs-lg);line-height:1.6;white-space:pre-wrap}
+.answer{padding:var(--s1) 0 var(--s1) var(--s3);border-left:3px solid var(--sel);font:400 var(--fs-lg)/1.6 var(--serif);white-space:pre-wrap}
 .reveal:not([open])~.result,.reveal:not([open])~.result+.muted{display:none}
 
 /* ---- Rules ---- */
-.ask{font-size:var(--fs-lg);line-height:1.45;font-weight:700}
-.rule>.cid{margin:0}
+.rule{border-bottom:1px solid var(--line)}
+.ask{font:900 1.25rem/1.4 var(--serif);text-wrap:balance}
+.rule>.cid{order:-1;margin:0;color:var(--accent-ink)}
 .answers{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s2)}
 .answered{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);font-weight:600}
 .tags{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:var(--s2)}
 .tags legend{padding:0;margin-bottom:var(--s2);font-size:var(--fs-sm);color:var(--ink2)}
 .tagopt{position:relative;display:inline-flex}
 .tagopt input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
-.tagopt span{display:inline-flex;align-items:center;min-height:48px;padding:0 var(--s4);border:1.5px solid var(--ink3);border-radius:var(--r-pill);font-family:var(--mono);font-size:var(--fs-sm);font-weight:600}
-.tagopt input:checked+span{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
-.tagopt input:focus-visible+span{outline:3px solid var(--accent);outline-offset:2px}
+.tagopt span{display:inline-flex;align-items:center;min-height:48px;padding:0 var(--s4);border:1px solid var(--ink3);font-family:var(--mono);font-size:var(--fs-sm);font-weight:600}
+.tagopt input:checked+span{background:var(--sel);border-color:var(--sel);color:var(--on-sel)}
+.tagopt input:focus-visible+span{outline:3px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 2px var(--focus-in)}
 
 /* ---- Board ---- */
 .boardgrid{max-width:none}
 .boardgrid>*{max-width:640px;width:100%;margin:0 auto}
 @container (min-width:860px){
-  .boardgrid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);max-width:1100px}
+  .boardgrid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:var(--s4);max-width:1100px}
   .boardgrid>*{max-width:none}
   .boardgrid>.wide{grid-column:1 / -1}
 }
+.sample{padding:var(--s1) var(--s4);border:0;border-bottom:1px dashed var(--ink3);color:var(--ink);font:400 var(--fs-xs)/1.6 var(--mono);text-align:left}
+/* A section header row: name at the left, its one-line summary at the right. */
+details.fold>summary{min-height:48px;padding:0 var(--s4);border-radius:0;background:var(--hdr);color:var(--on-hdr)}
+.fold-ico{display:none}
+.fold-txt{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 var(--s3)}
+.fold-txt h2{font-size:var(--fs-sm)}
+.fold-txt span{color:var(--on-hdr2);font-size:var(--fs-xs)}
+.fold-body{padding:var(--s3) var(--s4) var(--s4)}
+.stat-n{font:900 2.5rem/1 var(--mono);letter-spacing:0;word-spacing:-.35em}
+.stat-l{font-family:var(--serif);font-weight:900}
+.stat.sm .stat-n{color:var(--accent-ink)}
+.stat.sm .stat-l{font-family:var(--font)}
+/* Calendar. Done: shaded cell, bold amber number. Rest: shaded, amber underline. Miss: a plain
+   outline. Away: hatched. Each kind has its own shape, so none depends on colour. */
+.cal,.cal-head,.cal-cells{gap:2px}
+.cal-head span{padding:2px 0;background:var(--hdr);color:var(--on-hdr)}
+.cell{border-width:1px;border-radius:0;font-family:var(--mono)}
+.cal-cells .cell{aspect-ratio:auto;min-height:34px}
+.cell.done{background:var(--sunken);color:var(--accent-ink)}
+.cell.miss{border-color:var(--ink3);color:var(--ink)}
+.cell.rest{border-radius:0;border-color:transparent;border-bottom:2px solid var(--accent);background:var(--sunken);color:var(--ink2)}
+.cell.rest b{font-weight:400}
+.cell.away{border-radius:0;border-style:solid;border-color:transparent;color:var(--ink);
+  background:repeating-linear-gradient(135deg,var(--ink3) 0 1px,transparent 1px 5px)}
+.cell.away b{padding:1px 3px;background:var(--bg)}
+.cell.none::after{width:3px;height:3px;border-radius:0}
+.cell.today{background:none}
+.legend .cell,.legend .cell.rest,.legend .cell.away{border-radius:0}
+.qlist{gap:0;counter-reset:q}
+.qlist li{counter-increment:q;grid-template-columns:auto auto minmax(0,1fr);align-items:baseline;padding:var(--s2) 0;border-bottom:1px solid var(--line);background:none}
+.qlist li::before{content:counter(q) ")";font:400 var(--fs-xs)/1.5 var(--mono)}
+.qlist .q{color:var(--accent-ink)}
+.qlist .cid{color:var(--ink2)}
+.rules tbody{gap:0}
+.rules tr{padding:var(--s2) var(--s3);border-radius:0;background:none}
+.rules tbody tr:nth-child(even){background:var(--sunken)}
+.rules td b{color:var(--accent-ink);font-family:var(--mono)}
+@container (min-width:480px){
+  .rules thead th:nth-child(n){padding:var(--s2) var(--s3);background:var(--hdr);color:var(--on-hdr)}
+  .rules tbody th,.rules tbody td{padding:var(--s2) var(--s3)}
+}
+.rb-track{fill:var(--line)}
+.rb-p50{fill:var(--bg)}
+.k50{background:var(--bg)}
+.est-l b{color:var(--accent-ink);font-family:var(--mono)}
+/* Status strip: when the state was built and what the background job last did. */
+.foot{gap:0;padding:var(--s2) var(--s4);background:var(--tick);color:var(--on-tick);font:400 var(--fs-xs)/1.6 var(--mono)}
 
 /* ---- Settings ---- */
-.form-row{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s1);font-size:var(--fs-sm);font-weight:600;color:var(--ink2)}
-.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--s1) var(--s4);margin:0;font-size:var(--fs-sm)}
-.kv dt{color:var(--ink2)}
+.form-row{display:grid;grid-template-columns:6.5em minmax(0,1fr);align-items:center;gap:var(--s3);font-size:var(--fs-sm);color:var(--accent-ink)}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);margin:0;font-size:var(--fs-sm)}
+.kv dt,.kv dd{padding:var(--s2) 0;border-bottom:1px solid var(--line)}
+.kv dt{padding-right:var(--s4);color:var(--accent-ink)}
 .kv dd{margin:0;font-weight:600}
 .plain{display:grid;gap:var(--s2);list-style:disc;padding-left:1.2rem;font-size:var(--fs-sm);color:var(--ink2)}
-.ver{text-align:center}
+.ver{padding:0 var(--s4);background:var(--tick);color:var(--on-tick);font:400 var(--fs-xs)/2 var(--mono)}
 output.note{display:block}
 output.note[hidden]{display:none}
 
 /* ---- offline page ---- */
 body.offline{display:grid;place-items:center;min-height:100vh;min-height:100dvh;padding:var(--s5)}
 .offline-box{display:grid;gap:var(--s3);max-width:28rem}
-.offline-box h1{font-size:var(--fs-xl)}
+.offline-box h1{font:900 var(--fs-xl)/1.3 var(--serif)}
 
 /* ---- two panes: Today on the left, the active screen on the right ---- */
 @media (min-width:600px){
@@ -141,9 +245,9 @@ body.offline{display:grid;place-items:center;min-height:100vh;min-height:100dvh;
 @media (min-width:720px){
   .shell{grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
   .top{grid-column:1 / -1}
-  .tabs{grid-column:1;grid-row:2;grid-template-columns:none;grid-auto-rows:min-content;align-content:start;gap:var(--s1);width:88px;
-    border-top:0;border-right:1px solid var(--line);padding:var(--s3) var(--s2) env(safe-area-inset-bottom,0px) max(var(--s2),env(safe-area-inset-left,0px))}
-  .tabs button{min-height:64px;border-radius:var(--r-in)}
+  .tabs{grid-column:1;grid-row:2;grid-template-columns:none;grid-auto-rows:min-content;align-content:start;width:88px;
+    border-right:1px solid var(--line);padding:0 0 env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+  .tabs button{min-height:56px}
   .panes{grid-column:2;grid-row:2;grid-template-columns:minmax(300px,5fr) minmax(0,7fr)}
 }
 /* ---- wide: fixed-width Today pane, the rest for the active screen, capped ---- */
