@@ -1,0 +1,17 @@
+{
+  "name": "life-sci",
+  "short_name": "life-sci",
+  "description": "锻炼、学习与复盘的每日地板记录(演示数据可离线使用)",
+  "lang": "zh-CN",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#f4f2ec",
+  "background_color": "#f4f2ec",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

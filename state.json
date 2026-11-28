@@ -1,0 +1,285 @@
+{
+ "schema": 1,
+ "built_at": "2026-11-26T09:02:00+08:00",
+ "today": "2026-11-26",
+ "data_through": "2026-11-25",
+ "sample": true,
+ "cutoff_hour": 4,
+ "light": "yellow",
+ "shield": false,
+ "next": {
+  "kind": "floor_return",
+  "text": "今天活动 10 分钟就行",
+  "say": "昨天空了一天，今天接上就好。"
+ },
+ "floor": {
+  "need": 10,
+  "today_done": false,
+  "logged_today": [],
+  "saves": 3,
+  "breaches": 1,
+  "min_minutes": 20,
+  "return_minutes": 10,
+  "restart_minutes": 5,
+  "start": "2026-11-02",
+  "has_data": true,
+  "cells": [
+   {
+    "date": "2026-11-02",
+    "kind": "done"
+   },
+   {
+    "date": "2026-11-03",
+    "kind": "away"
+   },
+   {
+    "date": "2026-11-04",
+    "kind": "away"
+   },
+   {
+    "date": "2026-11-05",
+    "kind": "done"
+   },
+   {
+    "date": "2026-11-06",
+    "kind": "done"
+   },
+   {
+    "date": "2026-11-07",
+    "kind": "done"
+   },
+   {
+    "date": "2026-11-08",
+    "kind": "miss"
+   },
+   {
+    "date": "2026-11-09",
+    "kind": "done"
+   },
+   {
+    "date": "2026-11-10",
+    "kind": "done"
+   },
+   {
+    "date": "2026-11-11",
+    "kind": "done"
+   },
+   {
+    "date": "2026-11-12",
+    "kind": "done"
+   },
+   {
+    "date": "2026-11-13",
+    "kind": "done"
+   },
+   {
+    "date": "2026-11-14",
+    "kind": "done"
+   },
+   {
+    "date": "2026-11-15",
+    "kind": "done"
+   },
+   {
+    "date": "2026-11-16",
+    "kind": "done"
+   },
+   {
+    "date": "2026-11-17",
+    "kind": "miss"
+   },
+   {
+    "date": "2026-11-18",
+    "kind": "done"
+   },
+   {
+    "date": "2026-11-19",
+    "kind": "done"
+   },
+   {
+    "date": "2026-11-20",
+    "kind": "done"
+   },
+   {
+    "date": "2026-11-21",
+    "kind": "done"
+   },
+   {
+    "date": "2026-11-22",
+    "kind": "done"
+   },
+   {
+    "date": "2026-11-23",
+    "kind": "done"
+   },
+   {
+    "date": "2026-11-24",
+    "kind": "done"
+   },
+   {
+    "date": "2026-11-25",
+    "kind": "miss"
+   },
+   {
+    "date": "2026-11-26",
+    "kind": "none"
+   },
+   {
+    "date": "2026-11-27",
+    "kind": "none"
+   },
+   {
+    "date": "2026-11-28",
+    "kind": "none"
+   },
+   {
+    "date": "2026-11-29",
+    "kind": "none"
+   }
+  ],
+  "counts": {
+   "done": 19,
+   "rest": 0,
+   "miss": 3,
+   "away": 2
+  },
+  "link": {
+   "mottos": [
+    23
+   ],
+   "reflection": ""
+  }
+ },
+ "recall": {
+  "cap": 8,
+  "cards": 12,
+  "graduated": 4,
+  "last_days": 30,
+  "passed": 4,
+  "total": 5,
+  "show_rate": true,
+  "ready": [
+   {
+    "id": "c-0003",
+    "stage": 0,
+    "interval_days": 1,
+    "question": "记录读取器遇到坏行怎么处理？",
+    "answer": "跳过并报告，不中断。写入器严格、读取器宽松：手机上敲错一行只损失那一行。"
+   },
+   {
+    "id": "c-0012",
+    "stage": 1,
+    "interval_days": 7,
+    "question": "为什么 SQLite 文件不提交？",
+    "answer": "二进制文件没有可读的 diff，也无法合并；需要 SQL 时从 CSV 临时建一个本地缓存。"
+   },
+   {
+    "id": "c-0011",
+    "stage": 1,
+    "interval_days": 7,
+    "question": "某一类任务样本少于 5 个时，总览显示什么？",
+    "answer": "显示「历史不足，先攒记录」，不给 P50 / P80，也不用默认倍率顶替。"
+   }
+  ]
+ },
+ "rules": {
+  "due": [
+   {
+    "id": "gate1",
+    "ask": "交易铁门一做到了吗？（占位：照抄 README.md 原文）",
+    "conditional": true,
+    "action": "（占位）明天开盘前把入场清单贴在屏幕边。",
+    "reflection": "reflections/<gate1-topic>.md",
+    "answered": null
+   },
+   {
+    "id": "gate2",
+    "ask": "交易铁门二做到了吗？（占位：照抄 README.md 原文）",
+    "conditional": true,
+    "action": "（占位）下单的同时挂好止损。",
+    "reflection": "reflections/<gate2-topic>.md",
+    "answered": null
+   },
+   {
+    "id": "screen_off",
+    "ask": "（占位）睡前把手机放到卧室外了吗？",
+    "conditional": false,
+    "action": "（占位）今晚 22:45 把充电器插到客厅。",
+    "reflection": "reflections/<late-screen-topic>.md",
+    "answered": null
+   }
+  ],
+  "tags": {
+   "fomo": {
+    "action": "（占位）今天盘中关掉行情推送。",
+    "reflection": "reflections/<fomo-topic>.md"
+   },
+   "late_screen": {
+    "action": "（占位）今晚 22:45 把充电器插到客厅。",
+    "reflection": "reflections/<late-screen-topic>.md"
+   }
+  },
+  "board": [
+   {
+    "rule": "gate1",
+    "kept": 7,
+    "broke": 1,
+    "neutral": 20,
+    "flag": false
+   },
+   {
+    "rule": "gate2",
+    "kept": 8,
+    "broke": 0,
+    "neutral": 20,
+    "flag": false
+   },
+   {
+    "rule": "screen_off",
+    "kept": 19,
+    "broke": 2,
+    "neutral": 7,
+    "flag": true
+   }
+  ],
+  "last_break": {
+   "rule": "screen_off",
+   "date": "2026-11-23",
+   "tag": "late_screen",
+   "reflection": "reflections/<late-screen-topic>.md",
+   "mottos": [
+    7
+   ],
+   "action": "（占位）今晚 22:45 把充电器插到客厅。"
+  }
+ },
+ "estimates": {
+  "lo": 1.0,
+  "hi": 2.0,
+  "classes": [
+   {
+    "class": "coding",
+    "n": 7,
+    "p50": 1.5,
+    "p80": 1.733
+   },
+   {
+    "class": "writing",
+    "n": 2,
+    "p50": null,
+    "p80": null
+   }
+  ]
+ },
+ "subs": {
+  "floor": "隔天接上 3 / 4 次",
+  "recall": "今天待复习 3 张",
+  "rules": "screen_off：每周复盘时看",
+  "est": "coding 留时间按 1.7 倍"
+ },
+ "scaffold": {
+  "text": "后台任务 2 小时前运行 · 读不了的行 0 条",
+  "alert": ""
+ },
+ "problems": 0
+}
