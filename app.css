@@ -188,7 +188,7 @@ details.fold>summary{min-height:48px;padding:0 var(--s4);border-radius:0;backgro
 .cal-head span{padding:2px 0;background:var(--hdr);color:var(--on-hdr)}
 .cell{border-width:1px;border-radius:0;font-family:var(--mono)}
 .cal-cells .cell{aspect-ratio:auto;min-height:34px}
-.cell.done{background:var(--done);color:var(--on-done)}
+.cell.done{background:var(--tick);color:var(--on-tick)}
 .cell.miss{border-color:var(--ink3);color:var(--ink)}
 .cell.rest{border-radius:0;border-color:transparent;border-bottom:2px solid var(--accent);background:var(--sunken);color:var(--ink2)}
 .cell.rest b{font-weight:400}
