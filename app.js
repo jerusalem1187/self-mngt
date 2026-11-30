@@ -10,7 +10,8 @@ import { renderToday, renderRecall, renderRules, renderBoard, renderSettings } f
 
 export const APP_VERSION = "0.1.0";
 
-const K = { settings: "lifesci.settings.v1", token: "lifesci.token.v1", state: "lifesci.state.v1", last: "lifesci.lastsync.v1" };
+const K = { settings: "lifesci.settings.v1", token: "lifesci.token.v1", state: "lifesci.state.v1", last: "lifesci.lastsync.v1", mottos: "lifesci.mottos.v1" };
+const MOTTOS_PATH = "out/mottos.json";
 const SCREENS = ["today", "recall", "rules", "board", "settings"];
 const ERR = {
   auth: "Token 无效，或没有这个仓库的读写权限。",
@@ -30,6 +31,7 @@ const keeper = ui.attach(body, window.sessionStorage);
 const app = {
   settings: readJson(K.settings, { owner: "", repo: "", branch: "main", statePath: "out/state.json" }),
   state: null,
+  mottos: null,
   queue: null,
   mode: "demo",
   status: { online: navigator.onLine, pending: 0, lastSync: store.getItem(K.last) || "", lastResult: "", message: "" },
@@ -78,6 +80,7 @@ function context() {
     state: app.state, mode: app.mode, today: day, stale: app.state.today !== day,
     overlay: localOverlay(app.queue, day), settings: { ...app.settings, hasToken: Boolean(token()) },
     status: app.status, actions, version: APP_VERSION, cacheVersion: app.cacheVersion,
+    mottos: app.mode === "live" ? app.mottos : null,
   };
 }
 
@@ -160,11 +163,28 @@ function useState(state) {
   app.queue.pruneRecent(state.built_at);
 }
 
+async function refreshMottos() {
+  // 格言正文只在私有仓库。演示模式不读、不缓存，避免示例页带上真实内容。
+  if (app.mode !== "live") { app.mottos = null; return; }
+  try {
+    const file = await client().getFile(MOTTOS_PATH);
+    if (!file.exists) { app.mottos = null; return; }
+    const data = JSON.parse(file.text);
+    if (!data || !Array.isArray(data.items)) throw new Error("bad mottos");
+    app.mottos = data;
+    store.setItem(K.mottos, JSON.stringify(data));
+  } catch (e) {
+    const cached = readJson(K.mottos, null);
+    app.mottos = cached && Array.isArray(cached.items) ? cached : null;
+  }
+}
+
 async function refreshState() {
-  if (app.mode === "demo") { useState(await loadDemoState()); return; }
+  if (app.mode === "demo") { useState(await loadDemoState()); app.mottos = null; return; }
   const state = await fetchState(client(), app.settings.statePath);
   useState(state);
   store.setItem(K.state, JSON.stringify(state));
+  await refreshMottos();
 }
 
 async function syncNow(manual = false) {
@@ -251,6 +271,8 @@ const actions = {
   clearToken() {
     store.removeItem(K.token);
     store.removeItem(K.state);
+    store.removeItem(K.mottos);
+    app.mottos = null;
     setMode();
     app.status.message = "本机的 Token 和状态缓存已清除，待同步记录仍保留。记得去 GitHub 的 Token 设置里撤销它。";
     refreshState().then(render, render);
@@ -311,6 +333,8 @@ async function boot() {
   if (app.mode === "live") {
     const cached = readJson(K.state, null);
     if (cached) { try { useState(cached); } catch (e) { /* ignore a stale cache */ } }
+    const mottos = readJson(K.mottos, null);
+    if (mottos && Array.isArray(mottos.items)) app.mottos = mottos;
   }
   try {
     if (!app.state || app.mode === "demo") await refreshState();

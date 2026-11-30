@@ -3,6 +3,7 @@
 // Not shown anywhere: run-length counters, combined figures, late counts, period-over-period
 // deltas, outcomes. Misses are neutral outlines.
 import { h, tpl, fill, parseDay, cnDate } from "./dom.js";
+import { mottoBlock } from "./motto.js";
 
 const LIGHT = { green: "绿灯", yellow: "黄灯 · 今天接上", red: "红灯 · 重新开始" };
 const KIND = { done: "达标", rest: "计划休息", miss: "没做", away: "请假（生病或出行）" };
@@ -104,7 +105,7 @@ export function renderToday(root, ctx) {
   const stale = ctx.stale ? h("p", { class: "notice" }, tpl("i-shield"),
     h("span", {}, `下面还是 ${state.today} 的状态，今天的数据等后台更新。照常记就行，不会丢。`)) : null;
 
-  fill(root, h("div", { class: "col" }, stale, hero, primary, log, logged));
+  fill(root, h("div", { class: "col" }, mottoBlock(ctx.mottos, today), stale, hero, primary, log, logged));
 }
 
 // ---------------------------------------------------------------- Recall

@@ -151,3 +151,157 @@ body.offline{display:grid;place-items:center;min-height:100vh;min-height:100dvh;
   .panes{grid-template-columns:minmax(340px,400px) minmax(0,1fr);max-width:1320px}
 }
 @media (prefers-reduced-motion:reduce){.btn:active{transform:none}}
+
+/* ---- daily motto (above the today hero) ---- */
+.motto-empty {
+  margin: 0 0 var(--s3);
+  padding: var(--s2) var(--s1);
+  font-family: var(--font);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  color: var(--ink3);
+  overflow-wrap: break-word;
+}
+
+.motto-card {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0 0 var(--s3);
+  padding: var(--s4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  font-family: var(--font);
+  color: var(--ink);
+}
+
+.motto-label {
+  align-self: flex-start;
+  padding: var(--s1) var(--s2);
+  border-radius: var(--r-in);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.motto-title {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ink);
+  overflow-wrap: break-word;
+}
+
+.motto-quote {
+  margin: 0;
+  padding: 0 0 0 var(--s3);
+  border-left: 2px solid var(--accent);
+  font-size: var(--fs-md);
+  line-height: 1.65;
+  color: var(--ink);
+  white-space: pre-line;
+  overflow-wrap: break-word;
+}
+
+.motto-source {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  color: var(--ink3);
+  overflow-wrap: break-word;
+}
+
+.motto-details {
+  margin-top: var(--s1);
+  margin-bottom: calc(-1 * var(--s2));
+  border-top: 1px solid var(--line);
+}
+
+.motto-summary {
+  box-sizing: border-box;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  color: var(--ink2);
+}
+
+.motto-summary::-webkit-details-marker {
+  display: none;
+}
+
+.motto-summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--r-in);
+}
+
+.motto-summary::after {
+  content: "";
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--ink3);
+  border-bottom: 1.5px solid var(--ink3);
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.motto-details[open] .motto-summary::after {
+  transform: translateY(2px) rotate(-135deg);
+}
+
+.motto-more {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s1) 0 var(--s2);
+}
+
+.motto-section {
+  min-width: 0;
+}
+
+.motto-section-ask {
+  padding: var(--s3);
+  background: var(--sunken);
+  border-radius: var(--r-in);
+}
+
+.motto-sublabel {
+  margin: 0 0 var(--s1);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink3);
+}
+
+.motto-note,
+.motto-ask {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.65;
+  white-space: pre-line;
+  overflow-wrap: break-word;
+}
+
+.motto-note {
+  color: var(--ink2);
+}
+
+.motto-ask {
+  color: var(--ink);
+}
