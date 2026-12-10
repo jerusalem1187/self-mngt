@@ -10,6 +10,23 @@ const KIND = { done: "达标", rest: "计划休息", miss: "没做", away: "请�
 const FLOOR_LABEL = { move: "日常活动", hard: "中高强度", bed: "昨晚按时睡觉", sick: "生病", travel: "出行" };
 const KEPT = { y: "做到了", n: "没做到", na: "不适用" };
 const WEEK = ["一", "二", "三", "四", "五", "六", "日"];
+// A pledge (约定) is checked once per period. NOW names the period that is running.
+const NOW = { day: "今天", week: "本周", once: "这次" };
+const PERIOD_UNIT = { day: "天", week: "周" };
+const PLEDGE_KIND = { done: "做到", miss: "没做", off: "不计" };
+const PLEDGE_CELL = { done: "done", miss: "miss", off: "away" };
+const PLEDGE_EVENT = { skip: "请假", pause: "暂停", resume: "恢复" };
+// The sections of the board when the state file has no module list (a file from before the list existed).
+const BUILTIN = [
+  { id: "floor", kind: "floor", title: "日常锻炼" }, { id: "recall", kind: "recall", title: "卡片复习" },
+  { id: "rules", kind: "rules", title: "规则" }, { id: "est", kind: "est", title: "时间预估" },
+];
+
+/** The sections to show, in order. The list comes from state.json; the app never decides what is in it. */
+export function modulesOf(state) {
+  if (Array.isArray(state.modules) && state.modules.length) return state.modules;
+  return BUILTIN.map((m) => ({ ...m, sub: (state.subs || {})[m.id] || "" }));
+}
 
 function mark(status, mode) {
   if (status === "pending") return h("span", { class: "mark wait" }, mode === "demo" ? "演示，不上传" : "等待同步");
@@ -34,6 +51,70 @@ function fold(key, icon, title, sub, shielded, ...body) {
       h("summary", {}, h("span", { class: "fold-ico" }, tpl(`i-${icon}`)),
         h("span", { class: "fold-txt" }, h("h2", {}, title), h("span", {}, sub)), tpl("i-chev")),
       h("div", { class: "fold-body" }, body)));
+}
+
+// ---------------------------------------------------------------- Pledges
+
+/**
+ * What was tapped on this device for one pledge and is not in the state file yet. Nothing is
+ * recalculated: the progress number stays the one from state.json, and the rows tapped here are
+ * listed under it. The one thing read from them is the last pause or resume, so that the card
+ * can offer the opposite button straight away.
+ */
+function pledgeLocal(mod, overlay) {
+  const all = (overlay.pledges && overlay.pledges[mod.id]) || [];
+  const from = mod.window ? mod.window.from : "";
+  const switches = all.filter((e) => e.event === "pause" || e.event === "resume");
+  const last = switches.length ? switches[switches.length - 1].event : "";
+  const rows = all.filter((e) => e.event === "pause" || e.event === "resume" || e.date >= from);
+  return { rows, paused: last ? last === "pause" : mod.status === "paused",
+    skipped: Boolean(mod.excused) || rows.some((e) => e.event === "skip") };
+}
+
+function pledgeEntryText(mod, e) {
+  const what = e.event === "done" ? `${e.amount || 1} ${mod.unit}` : `${e.event === "skip" ? NOW[mod.period] : ""}${PLEDGE_EVENT[e.event]}`;
+  return mod.period === "day" ? what : `${cnDate(e.date)} · ${what}`;
+}
+
+/** One card on the Today screen: the question, the quick buttons, and time off behind a fold. */
+function pledgeCard(mod, ctx) {
+  const { overlay, mode, actions } = ctx;
+  const local = pledgeLocal(mod, overlay);
+  const now = NOW[mod.period];
+  const act = (name) => `pledge-${mod.id}-${name}`;
+  const log = (event, amount = "") => (ev) => {
+    // Close the time-off fold before the screen is rebuilt, or it would be remembered as open.
+    const fold = ev.currentTarget.closest("details.more");
+    if (fold && fold.dataset.keep === `pledge-more-${mod.id}`) fold.open = false;
+    actions.log("pledges", { module_id: mod.id, event, amount });
+  };
+  const entries = [...(mod.logged || []).map((e) => ({ ...e, status: "in" })), ...local.rows];
+  const list = entries.length ? h("ul", { class: "entries" }, entries.map((e) => h("li", {},
+    h("span", { class: "entry-t" }, pledgeEntryText(mod, e)), mark(e.status, mode),
+    e.status === "pending" ? h("button", { type: "button", class: "btn small", on: { click: () => actions.undo(e.id) } }, "撤销") : null))) : null;
+  // The line in the header comes from state.json. A pause or resume tapped here is newer than that file.
+  const sub = local.paused === (mod.status === "paused") ? mod.sub : (local.paused ? "已暂停" : "已恢复");
+  let body;
+  if (local.paused) {
+    body = [h("p", { class: "note" }, "已暂停。恢复之前的日子都不算没做。"),
+      h("button", { type: "button", class: "btn wide", data: { act: act("resume") }, on: { click: log("resume") } }, "恢复")];
+  } else {
+    const quick = Array.isArray(mod.quick) && mod.quick.length ? mod.quick : [1];
+    const plain = mod.unit === "次" && quick.length === 1 && quick[0] === 1;
+    const buttons = plain
+      ? h("button", { type: "button", class: "btn wide", data: { act: act("done-1") }, on: { click: log("done", 1) } }, "做了")
+      : h("div", { class: "chips" }, quick.map((n) => h("button", { type: "button", class: "btn", data: { act: act(`done-${n}`) },
+        on: { click: log("done", n) } }, h("b", { class: "num" }, String(n)), " ", h("small", {}, mod.unit))));
+    body = [h("p", { class: "ask" }, mod.ask), buttons,
+      local.skipped ? h("p", { class: "muted" }, `${now}已请假，想做仍然可以记。`) : null,
+      h("details", { class: "more", data: { keep: `pledge-more-${mod.id}` } }, h("summary", {}, "请假或暂停", tpl("i-chev")),
+        h("div", { class: "duo" },
+          h("button", { type: "button", class: "btn", data: { act: act("skip") }, on: { click: log("skip") } }, `${now}请假`),
+          h("button", { type: "button", class: "btn", data: { act: act("pause") }, on: { click: log("pause") } }, "暂停")),
+        h("p", { class: "muted" }, "请假只管这一期；暂停会一直停到你点「恢复」。两种都不算没做，状态灯不变。"))];
+  }
+  return h("section", { class: "card pad pledge", data: { pledge: mod.id }, "aria-labelledby": `pl-${mod.id}` },
+    h("h2", { id: `pl-${mod.id}`, class: "card-h" }, h("span", {}, mod.title), h("span", { class: "card-sub" }, sub)), body, list);
 }
 
 // ---------------------------------------------------------------- Today
@@ -105,7 +186,14 @@ export function renderToday(root, ctx) {
   const stale = ctx.stale ? h("p", { class: "notice" }, tpl("i-shield"),
     h("span", {}, `下面还是 ${state.today} 的状态，今天的数据等后台更新。照常记就行，不会丢。`)) : null;
 
-  fill(root, h("div", { class: "col" }, mottoBlock(ctx.mottos, today), stale, hero, primary, log, logged));
+  // Pledges that are running. Under the shield they wait behind one fold, like the board details.
+  const cards = modulesOf(state).filter((m) => m.kind === "pledge" && m.open).map((m) => pledgeCard(m, ctx));
+  const pledges = !cards.length ? null : state.shield
+    ? h("details", { class: "more pledges-fold", data: { keep: "pledges-shield" } },
+      h("summary", {}, `约定 ${cards.length} 个 · 想记再点开`, tpl("i-chev")), cards)
+    : cards;
+
+  fill(root, h("div", { class: "col" }, mottoBlock(ctx.mottos, today), stale, hero, primary, log, logged, pledges));
 }
 
 // ---------------------------------------------------------------- Recall
@@ -310,6 +398,52 @@ function estBody(state) {
   ];
 }
 
+function pledgeBody(mod, ctx) {
+  const now = NOW[mod.period];
+  const cells = mod.cells || [];
+  const n = mod.counts || { done: 0, miss: 0, off: 0 };
+  const unit = PERIOD_UNIT[mod.period];
+  let stat;
+  if (!mod.open || mod.status === "paused") {
+    stat = h("p", { class: "stat" }, h("span", { class: "stat-l" }, mod.sub));
+  } else if (ctx.stale) {
+    stat = h("p", { class: "stat" }, h("span", { class: "stat-l" }, "今天的数据等后台更新"));
+  } else {
+    stat = h("p", { class: "stat" }, h("b", { class: "stat-n num" }, `${mod.progress} / ${mod.target}`),
+      h("span", { class: "stat-l" }, `${mod.unit} · ${now}`),
+      h("span", { class: "muted" }, mod.excused ? `${now}已请假` : (mod.period === "day" ? "今天过完再计入下面的格子" : `这一期到 ${cnDate(mod.window.to)}`)));
+  }
+  const label = (c) => `${cnDate(c.from)}${mod.period === "week" ? " 起的一周" : ""}：${PLEDGE_KIND[c.kind]}`;
+  let cal = null;
+  if (mod.period === "day" && cells.length) {
+    cal = h("div", { class: "cal", role: "group", "aria-label": "最近 4 周，周一开始，最后一格是昨天" },
+      h("p", { class: "cal-cap muted" }, `${cnDate(cells[0].from)} 起的 4 周 · 最后一格是昨天`),
+      h("div", { class: "cal-head", "aria-hidden": "true" }, WEEK.map((w) => h("span", {}, w))),
+      h("div", { class: "cal-cells" }, cells.map((c) => (c.kind === "none" ? cell("none") : cell(PLEDGE_CELL[c.kind], label(c), parseDay(c.from).d)))));
+  } else if (mod.period === "week" && cells.length) {
+    cal = h("div", { class: "cal", role: "group", "aria-label": `最近 ${cells.length} 周，每格一周` },
+      h("p", { class: "cal-cap muted" }, `最近 ${cells.length} 周 · 每格一周，数字是那周周一的日期`),
+      h("div", { class: "cal-cells weeks" }, cells.map((c) => cell(PLEDGE_CELL[c.kind], label(c), parseDay(c.from).d))));
+  }
+  const legend = cal ? h("ul", { class: "legend", "aria-label": "图例" }, ["done", "miss", "off"].map((k) => h("li", {}, cell(PLEDGE_CELL[k]),
+    k === "off" ? "不计（请假、暂停或不满一期）" : PLEDGE_KIND[k]))) : null;
+  const counts = cal ? h("p", { class: "muted" }, `${mod.period === "day" ? "最近 4 周" : `最近 ${cells.length} 周`}：做到 ${n.done} ${unit} · 没做 ${n.miss} ${unit} · 不计 ${n.off} ${unit}`) : null;
+  const link = mod.link && (mod.link.mottos.length || mod.link.reflection)
+    ? [...mod.link.mottos.map((m) => `提醒卡 ${m}`), mod.link.reflection ? `回看 ${mod.link.reflection}` : ""].filter(Boolean).join(" · ") : "";
+  const foot = h("p", { class: "muted pl-foot" }, `${cnDate(mod.start)} 开始${mod.until ? `，到 ${cnDate(mod.until)} 结束` : ""}。只算已经结束的${unit || "这一期"}；没做到只是空着，状态灯不变。`,
+    link ? ` ${link}` : "");
+  return h("div", { class: cal ? "floor" : "plain-b" }, stat, cal, legend, counts, foot);
+}
+
+// One view per kind. A kind this version does not know is left out, so a newer state file cannot break an older app.
+const BODY = {
+  floor: (mod, state, ctx) => floorBody(state, ctx),
+  recall: (mod, state) => recallBody(state),
+  rules: (mod, state) => rulesBody(state),
+  est: (mod, state) => estBody(state),
+  pledge: (mod, state, ctx) => pledgeBody(mod, ctx),
+};
+
 export function renderBoard(root, ctx) {
   const { state } = ctx;
   const s = state.shield;
@@ -318,10 +452,8 @@ export function renderBoard(root, ctx) {
       h("p", { class: "muted" }, `数据截至 ${state.data_through}${s ? " · 减负模式，明细已收起" : ""}`)),
     state.sample ? h("p", { class: "sample wide" }, "SAMPLE DATA · 示例数据，不是真实记录") : null,
     state.scaffold.alert ? h("p", { class: "notice wide" }, tpl("i-shield"), h("span", {}, `后台状态提醒：${state.scaffold.alert}。`)) : null,
-    fold("floor", "floor", "日常锻炼", state.subs.floor, s, floorBody(state, ctx)),
-    fold("recall", "recall", "卡片复习", state.subs.recall, s, recallBody(state)),
-    fold("rules", "rules", "规则", state.subs.rules, s, rulesBody(state)),
-    fold("est", "est", "时间预估", state.subs.est, s, estBody(state)),
+    modulesOf(state).filter((m) => BODY[m.kind]).map((m) =>
+      fold(m.id, m.kind, m.title, m.sub, s, BODY[m.kind](m, state, ctx))),
     h("footer", { class: "foot wide" }, h("p", {}, `生成于 ${state.built_at.replace("T", " ").slice(0, 16)} · 数据截至 ${state.data_through}`),
       h("p", {}, `后台状态：${state.scaffold.text}`))));
 }
