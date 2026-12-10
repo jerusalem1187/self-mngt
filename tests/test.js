@@ -2,6 +2,7 @@
 // no request leaves the page. Open tests/test.html, or run tools/run_js_tests.py.
 import * as S from "../sync.js";
 import * as U from "../uistate.js";
+import { modulesOf } from "../views.js";
 
 const results = [];
 function ok(v, msg) { if (!v) throw new Error(msg || "expected a true value"); }
@@ -299,6 +300,59 @@ await test("sent rows wait for the next rebuild; the overlay covers today only",
   eq(q.recent().length, 1, "state built before the write: keep");
   q.pruneRecent("2026-11-27T06:40:00+08:00");
   eq(q.recent().length, 0, "state built after the write: drop");
+});
+
+await test("pledges: the strict writer takes the four events and refuses bad ids and amounts", () => {
+  const row = (over) => ({ date: "2026-11-26", module_id: "call_family", event: "done", amount: 1, src: "app", id: "p1", ...over });
+  eq(S.validateRow("pledges", row({})), null);
+  eq(S.validateRow("pledges", row({ amount: "" })), null, "blank amount means 1");
+  eq(S.validateRow("pledges", row({ amount: 45 })), null);
+  for (const event of ["skip", "pause", "resume"]) eq(S.validateRow("pledges", row({ event, amount: "" })), null, event);
+  eq(S.validateRow("pledges", row({ event: "undo" })), "bad event");
+  for (const module_id of ["", "Call", "1st", "call family", "call-family", "a".repeat(33)]) eq(S.validateRow("pledges", row({ module_id })), "bad module_id", module_id);
+  for (const amount of [0, "0", "1.5", -3, "many", "01"]) eq(S.validateRow("pledges", row({ amount })), "bad amount", String(amount));
+  eq(S.validateRow("pledges", row({ module_id: "a,b" })), "bad character in module_id");
+  eq(S.SCHEMAS.pledges.slice(-2), ["src", "id"], "the id stays the last column: dedup reads it there");
+});
+
+await test("pledges: one ledger for every pledge, header on the first append, readable commit message", () => {
+  const rows = [
+    { date: "2026-11-26", module_id: "call_family", event: "done", amount: 1, src: "app", id: "p1" },
+    { date: "2026-11-26", module_id: "exam_prep", event: "pause", amount: "", src: "app", id: "p2" },
+  ];
+  eq(S.ledgerPath("pledges", "2026-11-26"), "data/pledges/2026.csv");
+  const out = S.appendRows("", "pledges", rows);
+  eq(out.text, "date,module_id,event,amount,src,id\n2026-11-26,call_family,done,1,app,p1\n2026-11-26,exam_prep,pause,,app,p2\n");
+  eq(S.appendRows(out.text, "pledges", rows).added, [], "the same ids again add nothing");
+  eq(S.commitMessage("pledges", rows), "app: pledges call_family done 1 (+1)");
+  eq(S.commitMessage("pledges", rows.slice(1)), "app: pledges exam_prep pause");
+});
+
+await test("overlay: pledge rows are kept whatever their date, oldest first; the rest still covers today only", () => {
+  const q = new S.Queue(new MemoryStorage());
+  const add = (id, date, event, amount = "") => q.add("pledges", { date, module_id: "desk", event, amount, src: "app", id }, { now: new Date("2026-11-26T02:00:00Z") });
+  add("a", "2026-11-24", "done", 1);
+  add("b", "2026-11-24", "pause");
+  q.markSynced(["a", "b"], new Date("2026-11-26T03:00:00Z"));
+  add("c", "2026-11-26", "resume");
+  q.add("pledges", { date: "2026-11-26", module_id: "other", event: "skip", amount: "", src: "app", id: "d" });
+  q.add("floor", { date: "2026-11-24", kind: "move", minutes: 20, src: "app", id: "f" });
+  const o = S.localOverlay(q, "2026-11-26");
+  eq(o.pledges.desk.map((e) => [e.id, e.event, e.date, e.status]),
+    [["a", "done", "2026-11-24", "sent"], ["b", "pause", "2026-11-24", "sent"], ["c", "resume", "2026-11-26", "pending"]]);
+  eq(o.pledges.other.map((e) => e.event), ["skip"]);
+  eq(o.floor, [], "a floor row from another day is not in today's overlay");
+  eq(o.pending, 3);
+  q.pruneRecent("2026-11-26T04:00:00Z");                       // the rebuild has them now
+  eq(S.localOverlay(q, "2026-11-26").pledges.desk.map((e) => e.id), ["c"]);
+});
+
+await test("module list: taken from the state file as it is; the four fixed sections when the file has none", () => {
+  const old = { subs: { floor: "a", recall: "b", rules: "c", est: "d" } };
+  eq(modulesOf(old).map((m) => [m.id, m.kind, m.sub]), [["floor", "floor", "a"], ["recall", "recall", "b"], ["rules", "rules", "c"], ["est", "est", "d"]]);
+  eq(modulesOf({ ...old, modules: [] }).length, 4);
+  const listed = [{ id: "floor", kind: "floor", title: "日常锻炼", sub: "x" }, { id: "desk", kind: "pledge", title: "整理书桌", sub: "y" }];
+  eq(modulesOf({ ...old, modules: listed }), listed, "no section is added back: recall and rules are switched off here");
 });
 
 await test("uuid looks like a version 4 uuid and does not repeat", () => {

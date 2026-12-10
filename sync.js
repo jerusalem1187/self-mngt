@@ -12,8 +12,8 @@ export const API = "https://api.github.com";
 export const SRC = "app";
 
 // Column order and allowed values mirror lifesci/ledger.py (a Python test compares them).
-export const SCHEMAS = {"floor": ["date", "kind", "minutes", "src", "id"], "checks": ["date", "rule_id", "kept", "tag", "src", "id"], "recall": ["date", "card_id", "result", "src", "id"], "estimates": ["date", "task_id", "event", "class", "hours", "src", "id"]};
-export const ENUMS = {"floor.kind": ["move", "hard", "bed", "sick", "travel"], "checks.kept": ["y", "n", "na"], "recall.result": ["y", "n"], "estimates.event": ["est", "done"]};
+export const SCHEMAS = {"floor": ["date", "kind", "minutes", "src", "id"], "checks": ["date", "rule_id", "kept", "tag", "src", "id"], "recall": ["date", "card_id", "result", "src", "id"], "estimates": ["date", "task_id", "event", "class", "hours", "src", "id"], "pledges": ["date", "module_id", "event", "amount", "src", "id"]};
+export const ENUMS = {"floor.kind": ["move", "hard", "bed", "sick", "travel"], "checks.kept": ["y", "n", "na"], "recall.result": ["y", "n"], "estimates.event": ["est", "done"], "pledges.event": ["done", "skip", "pause", "resume"]};
 
 const QUEUE_KEY = "lifesci.queue.v1";
 const RECENT_KEY = "lifesci.recent.v1";
@@ -80,6 +80,11 @@ export function validateRow(ledger, row) {
       && !/^\d+$/.test(String(row.minutes))) return "bad minutes";
   if (ledger === "checks" && !/^[a-z_]*$/.test(String(row.tag || ""))) return "bad tag";
   if (ledger === "estimates" && !(Number(row.hours) > 0)) return "bad hours";
+  if (ledger === "pledges") {
+    if (!/^[a-z][a-z0-9_]{0,31}$/.test(String(row.module_id || ""))) return "bad module_id";
+    const amount = row.amount === undefined || row.amount === null ? "" : String(row.amount);
+    if (amount !== "" && !/^[1-9]\d*$/.test(amount)) return "bad amount";      // blank means 1; only `done` rows use it
+  }
   return null;
 }
 
@@ -128,7 +133,7 @@ export function appendRows(text, ledger, rows) {
 
 export function commitMessage(ledger, rows) {
   const r = rows[0];
-  const what = { floor: [r.kind, r.minutes], checks: [r.rule_id, r.kept], recall: [r.card_id, r.result], estimates: [r.task_id, r.event] }[ledger] || [];
+  const what = { floor: [r.kind, r.minutes], checks: [r.rule_id, r.kept], recall: [r.card_id, r.result], estimates: [r.task_id, r.event], pledges: [r.module_id, r.event, r.amount] }[ledger] || [];
   const head = ["app:", ledger, ...what.filter((x) => x !== "" && x !== undefined && x !== null)].join(" ");
   return rows.length > 1 ? `${head} (+${rows.length - 1})` : head;
 }
@@ -365,11 +370,21 @@ export class Queue {
   }
 }
 
-/** What this device knows about `today` that the state file may not show yet. */
+/**
+ * What this device knows that the state file may not show yet.
+ * Floor, recall and rules cover `today` only. Pledge rows are kept whatever their date, oldest
+ * first (sent rows, then the ones still waiting): a pledge runs for a week or longer, and a pause
+ * lasts until it is resumed, so the view decides which of them belong to the period on screen.
+ */
 export function localOverlay(queue, today) {
   const pending = queue.all().map((it) => ({ ...it, status: "pending" }));
   const sent = queue.recent().map((it) => ({ ...it, status: "sent" }));
-  const out = { floor: [], recall: {}, rules: {}, pending: pending.length };
+  const out = { floor: [], recall: {}, rules: {}, pledges: {}, pending: pending.length };
+  for (const it of sent.concat(pending)) {
+    if (it.ledger !== "pledges") continue;
+    const list = out.pledges[it.row.module_id] || (out.pledges[it.row.module_id] = []);
+    list.push({ event: it.row.event, amount: it.row.amount, date: it.row.date, id: it.row.id, status: it.status });
+  }
   for (const it of pending.concat(sent)) {
     if (it.row.date !== today) continue;
     if (it.ledger === "floor") out.floor.push({ kind: it.row.kind, minutes: it.row.minutes, id: it.row.id, status: it.status });

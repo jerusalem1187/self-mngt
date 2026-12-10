@@ -281,5 +281,267 @@
   "text": "后台任务 2 小时前运行 · 读不了的行 0 条",
   "alert": ""
  },
- "problems": 0
+ "problems": 0,
+ "modules": [
+  {
+   "id": "floor",
+   "kind": "floor",
+   "title": "日常锻炼",
+   "sub": "隔天接上 3 / 4 次",
+   "status": "due"
+  },
+  {
+   "id": "recall",
+   "kind": "recall",
+   "title": "卡片复习",
+   "sub": "今天待复习 3 张",
+   "status": "due"
+  },
+  {
+   "id": "rules",
+   "kind": "rules",
+   "title": "规则",
+   "sub": "screen_off：每周复盘时看",
+   "status": "due"
+  },
+  {
+   "id": "est",
+   "kind": "est",
+   "title": "时间预估",
+   "sub": "coding 留时间按 1.7 倍",
+   "status": "none"
+  },
+  {
+   "id": "sample_desk",
+   "kind": "pledge",
+   "title": "（示例）整理书桌",
+   "sub": "本周还没记",
+   "status": "due",
+   "ask": "这周整理过书桌了吗？",
+   "period": "week",
+   "target": 1,
+   "unit": "次",
+   "quick": [
+    1
+   ],
+   "start": "2026-10-26",
+   "until": null,
+   "open": true,
+   "excused": false,
+   "window": {
+    "from": "2026-11-23",
+    "to": "2026-11-29"
+   },
+   "progress": 0,
+   "cells": [
+    {
+     "from": "2026-10-26",
+     "to": "2026-11-01",
+     "kind": "done"
+    },
+    {
+     "from": "2026-11-02",
+     "to": "2026-11-08",
+     "kind": "off"
+    },
+    {
+     "from": "2026-11-09",
+     "to": "2026-11-15",
+     "kind": "done"
+    },
+    {
+     "from": "2026-11-16",
+     "to": "2026-11-22",
+     "kind": "miss"
+    }
+   ],
+   "counts": {
+    "done": 2,
+    "miss": 1,
+    "off": 1
+   },
+   "logged": [],
+   "link": {
+    "mottos": [],
+    "reflection": ""
+   }
+  },
+  {
+   "id": "sample_reading",
+   "kind": "pledge",
+   "title": "（示例）读书",
+   "sub": "今天还没记",
+   "status": "due",
+   "ask": "今天读了多久？",
+   "period": "day",
+   "target": 20,
+   "unit": "分钟",
+   "quick": [
+    10,
+    20,
+    30
+   ],
+   "start": "2026-11-09",
+   "until": "2026-12-06",
+   "open": true,
+   "excused": false,
+   "window": {
+    "from": "2026-11-26",
+    "to": "2026-11-26"
+   },
+   "progress": 0,
+   "cells": [
+    {
+     "from": "2026-11-02",
+     "to": "2026-11-02",
+     "kind": "none"
+    },
+    {
+     "from": "2026-11-03",
+     "to": "2026-11-03",
+     "kind": "none"
+    },
+    {
+     "from": "2026-11-04",
+     "to": "2026-11-04",
+     "kind": "none"
+    },
+    {
+     "from": "2026-11-05",
+     "to": "2026-11-05",
+     "kind": "none"
+    },
+    {
+     "from": "2026-11-06",
+     "to": "2026-11-06",
+     "kind": "none"
+    },
+    {
+     "from": "2026-11-07",
+     "to": "2026-11-07",
+     "kind": "none"
+    },
+    {
+     "from": "2026-11-08",
+     "to": "2026-11-08",
+     "kind": "none"
+    },
+    {
+     "from": "2026-11-09",
+     "to": "2026-11-09",
+     "kind": "done"
+    },
+    {
+     "from": "2026-11-10",
+     "to": "2026-11-10",
+     "kind": "done"
+    },
+    {
+     "from": "2026-11-11",
+     "to": "2026-11-11",
+     "kind": "miss"
+    },
+    {
+     "from": "2026-11-12",
+     "to": "2026-11-12",
+     "kind": "done"
+    },
+    {
+     "from": "2026-11-13",
+     "to": "2026-11-13",
+     "kind": "done"
+    },
+    {
+     "from": "2026-11-14",
+     "to": "2026-11-14",
+     "kind": "off"
+    },
+    {
+     "from": "2026-11-15",
+     "to": "2026-11-15",
+     "kind": "off"
+    },
+    {
+     "from": "2026-11-16",
+     "to": "2026-11-16",
+     "kind": "off"
+    },
+    {
+     "from": "2026-11-17",
+     "to": "2026-11-17",
+     "kind": "done"
+    },
+    {
+     "from": "2026-11-18",
+     "to": "2026-11-18",
+     "kind": "done"
+    },
+    {
+     "from": "2026-11-19",
+     "to": "2026-11-19",
+     "kind": "miss"
+    },
+    {
+     "from": "2026-11-20",
+     "to": "2026-11-20",
+     "kind": "done"
+    },
+    {
+     "from": "2026-11-21",
+     "to": "2026-11-21",
+     "kind": "done"
+    },
+    {
+     "from": "2026-11-22",
+     "to": "2026-11-22",
+     "kind": "done"
+    },
+    {
+     "from": "2026-11-23",
+     "to": "2026-11-23",
+     "kind": "done"
+    },
+    {
+     "from": "2026-11-24",
+     "to": "2026-11-24",
+     "kind": "done"
+    },
+    {
+     "from": "2026-11-25",
+     "to": "2026-11-25",
+     "kind": "miss"
+    },
+    {
+     "from": "2026-11-26",
+     "to": "2026-11-26",
+     "kind": "none"
+    },
+    {
+     "from": "2026-11-27",
+     "to": "2026-11-27",
+     "kind": "none"
+    },
+    {
+     "from": "2026-11-28",
+     "to": "2026-11-28",
+     "kind": "none"
+    },
+    {
+     "from": "2026-11-29",
+     "to": "2026-11-29",
+     "kind": "none"
+    }
+   ],
+   "counts": {
+    "done": 11,
+    "miss": 3,
+    "off": 3
+   },
+   "logged": [],
+   "link": {
+    "mottos": [],
+    "reflection": ""
+   }
+  }
+ ]
 }

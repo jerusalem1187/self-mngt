@@ -1,4 +1,4 @@
-// life-sci app controller: loads state.json, renders the five screens, appends ledger rows.
+// life-sci app controller: loads state.json, renders the screens, appends ledger rows.
 // Two modes:
 //   demo  no token configured. Uses the bundled sample state.json and a separate local queue.
 //         Nothing is ever sent.
@@ -6,13 +6,14 @@
 //         to its ledgers through sync.js.
 import { GitHub, Queue, SyncError, SRC, fetchState, flush, localOverlay, logicalDate, uuid } from "./sync.js";
 import * as ui from "./uistate.js";
-import { renderToday, renderRecall, renderRules, renderBoard, renderSettings } from "./views.js";
+import { renderToday, renderRecall, renderRules, renderBoard, renderSettings, modulesOf } from "./views.js";
 
-export const APP_VERSION = "0.1.0";
+export const APP_VERSION = "0.2.0";
 
 const K = { settings: "lifesci.settings.v1", token: "lifesci.token.v1", state: "lifesci.state.v1", last: "lifesci.lastsync.v1", mottos: "lifesci.mottos.v1" };
 const MOTTOS_PATH = "out/mottos.json";
 const SCREENS = ["today", "recall", "rules", "board", "settings"];
+const OWN_SCREEN = ["recall", "rules"];        // sections with a tab of their own; the tab goes when the section is switched off
 const ERR = {
   auth: "Token 无效，或没有这个仓库的读写权限。",
   network: "暂时没网，记录已先存在本机。",
@@ -84,9 +85,18 @@ function context() {
   };
 }
 
+/** Screens that can be opened now: a section that is switched off in the private repo has no tab. */
+function openScreens() {
+  if (!app.state) return SCREENS;
+  const on = new Set(modulesOf(app.state).map((m) => m.id));
+  return SCREENS.filter((s) => !OWN_SCREEN.includes(s) || on.has(s));
+}
+
 function render() {
   if (!app.state) return;
   app.status.pending = app.queue.all().length;
+  const open = openScreens();
+  if (!open.includes(body.dataset.screen)) keeper.go("today");
   const ctx = context();
   keeper.keep(() => {
     renderToday($("today"), ctx);
@@ -103,6 +113,7 @@ function render() {
   sync.hidden = app.status.pending === 0;
   sync.textContent = app.mode === "demo" ? `演示记录 ${app.status.pending} 条` : `等待同步 ${app.status.pending} 条`;
   for (const b of document.querySelectorAll(".tabs button")) {
+    b.hidden = !open.includes(b.dataset.go);
     if (b.dataset.go === body.dataset.screen) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   }
   viewportNote();
@@ -118,7 +129,7 @@ function viewportNote() {
 }
 
 function go(screen) {
-  if (!SCREENS.includes(screen)) return;
+  if (!openScreens().includes(screen)) return;
   keeper.go(screen);
   render();
 }
