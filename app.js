@@ -13,7 +13,8 @@ import { renderToday, renderCalendar, renderStats, renderModules, renderForm, re
 
 export const APP_VERSION = "0.3.0";
 
-const K = { settings: "lifesci.settings.v1", token: "lifesci.token.v1", state: "lifesci.state.v1", last: "lifesci.lastsync.v1", mottos: "lifesci.mottos.v1", view: "lifesci.view.v1" };
+const K = { settings: "lifesci.settings.v1", token: "lifesci.token.v1", state: "lifesci.state.v1", last: "lifesci.lastsync.v1", mottos: "lifesci.mottos.v1" };
+const VIEW_KEY = "lifesci.view.v1";                 // sessionStorage: which form or date is open (never the token)
 const MOTTOS_PATH = "out/mottos.json";
 const FIRST_YEAR = 2026;
 const SCREENS = ["today", "calendar", "stats", "modules", "settings", "recall", "rules", "board", "form", "editor"];
@@ -56,10 +57,10 @@ function readJson(key, fallback) {
 }
 
 function readView() {
-  try { const v = JSON.parse(window.sessionStorage.getItem(K.view) || "{}"); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; }
+  try { const v = JSON.parse(window.sessionStorage.getItem(VIEW_KEY) || "{}"); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; }
 }
 function saveView() {
-  try { window.sessionStorage.setItem(K.view, JSON.stringify({ ...app.ui, formMsg: "", editorMsg: "" })); } catch (e) { /* memory only */ }
+  try { window.sessionStorage.setItem(VIEW_KEY, JSON.stringify({ ...app.ui, formMsg: "", editorMsg: "" })); } catch (e) { /* memory only */ }
 }
 
 function token() { return store.getItem(K.token) || ""; }
