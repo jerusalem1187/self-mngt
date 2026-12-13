@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>life-sci · 四种手机界面提案</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f4f1;color:#202424;font:15px/1.5 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+h1,h2,h3,p,figure{margin:0}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+:focus-visible{outline:3px solid #df7200;outline-offset:2px}
+header,main,footer{width:min(1160px,94%);margin:auto}
+header{padding:40px 0 20px}
+header b,figcaption,footer{font:13px/1.7 ui-monospace,monospace}
+h1{font-size:clamp(28px,4vw,50px);letter-spacing:-.045em;margin:8px 0}
+header p,aside p,footer,figcaption{color:#565f60}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin-top:20px}
+nav button{padding:9px 16px;border:1px solid #adb4b4;border-radius:30px}
+nav [aria-pressed=true]{background:#222929;color:white}
+article{display:grid;grid-template-columns:minmax(190px,1fr) repeat(2,minmax(0,386px));gap:26px;align-items:start;border-top:1px solid #c6ccca;padding:30px 0 48px}
+aside{padding:24px 12px 0 0}
+aside small{display:flex;align-items:center;gap:12px;font:16px monospace}
+aside small:after{content:"";width:75px;height:14px;background:linear-gradient(90deg,var(--a) 40%,var(--soft) 40% 75%,var(--ink) 75%)}
+h2{font-size:30px;margin:14px 0 8px}
+aside p+p{margin-top:12px}
+figure{width:min(100%,386px);margin:auto}
+figcaption{display:flex;justify-content:space-between;margin-bottom:9px}
+footer{padding:24px 0;border-top:1px solid #ccc}
+main.single{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:24px}
+.single article{display:block}
+.single aside{padding:0 0 16px}
+.single aside p{display:none}
+main[data-mode="总览"] .today,main[data-mode="今天"] .board{display:none}
+@media(max-width:1020px){article{grid-template-columns:1fr 1fr;gap:18px}aside{grid-column:1/-1;padding:0}}
+@media(max-width:720px){article{grid-template-columns:1fr}figure+figure{margin-top:14px}}
+.phone{height:816px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;border:5px solid #242728;border-radius:34px;box-shadow:0 14px 30px #15202117;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.45;font-variant-numeric:tabular-nums;container-type:inline-size}
+.bar{padding:14px 17px 9px;border-bottom:1px solid var(--line)}
+.row,.tabs,.choices{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.row{flex-wrap:wrap}
+.brand{font:bold 17px ui-monospace,monospace;letter-spacing:-1px}
+.bar b{font-size:12px;color:var(--a)}
+.phone small,.sub,.stamp,.foot{font-size:12px;color:var(--muted)}
+.bar small,.sub{display:block;margin-top:3px}
+.pane{overflow:auto;scrollbar-width:thin;padding:14px 14px 24px;overflow-wrap:anywhere}
+.tabs{background:var(--paper);padding:6px 8px 10px;border-top:1px solid var(--line);font-size:13px}
+.tabs span{flex:1;text-align:center;line-height:38px;color:var(--muted)}
+.tabs b{display:block;background:var(--soft);color:var(--a);border-radius:var(--r)}
+h3{font-size:25px;line-height:1.25}
+.stamp{margin:5px 0 14px}
+.foot{margin-top:16px;line-height:1.8}
+summary{cursor:pointer;list-style:none;min-height:48px;display:flex;align-items:center;gap:8px}
+summary::-webkit-details-marker{display:none}
+summary:after{content:"＋";margin-left:auto;color:var(--a);font:18px monospace}
+details[open]>summary:after{content:"−"}
+.mod,.entry,.hero{background:var(--paper);border-radius:var(--r);margin-bottom:9px}
+.mod>summary,.entry,.hero{padding:12px}
+.mod strong,.entry strong{font-size:16px}
+.info{padding:0 12px 14px;font-size:13px}
+.info p{border-top:1px solid var(--line);padding:8px 0}
+.info b{color:var(--a)}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:8px 0;text-align:center;font:12px/24px ui-monospace,monospace}
+.cal span{border-radius:5px}
+.d{background:var(--a);color:var(--on)}
+.m{border:1px solid var(--muted);line-height:22px}
+.o{background:var(--soft);border:1px dashed var(--a);line-height:22px}
+.eyebrow{font-size:12px;margin-bottom:12px;font-weight:600}
+.light{background:#ffdf79;color:#453000;padding:4px 8px;border-radius:var(--r)}
+.hero p{margin:7px 0 3px}
+.key,.go,.field{display:grid;place-content:center;min-height:48px;text-align:center;background:var(--soft);color:var(--a);border-radius:var(--r);font-weight:650}
+.go{background:var(--a);color:var(--on);font-size:17px;margin-top:14px}
+.choices{margin-top:8px;flex-wrap:wrap}
+.choices>*{flex:1 0 44px}
+.choices small{font-size:11px;line-height:1.1;color:inherit}
+.field{flex:3 0 130px;color:var(--muted);background:transparent;border:1px solid var(--line);font-weight:400}
+.entry p{margin-top:8px}
+.more{margin-top:6px;font-size:13px;color:var(--muted)}
+.more summary{min-height:40px}
+.entry>summary{font-weight:bold}
+.entry>summary small{font-weight:400}
+.log{padding:6px 12px}
+.log[open]{padding-bottom:12px}
+.log p{font-weight:bold}
+.num{font:600 12px monospace;color:var(--a)}
+
+/* 松间日历 */
+.a{--bg:#e9f2ee;--paper:#fff;--ink:#143931;--muted:#48645c;--line:#c9dcd5;--a:#086856;--on:white;--soft:#d8eee5;--r:18px}
+.a .mod>summary .num{border:1px solid var(--line);border-radius:50%;padding:8px}
+.a .mod:not([open]) summary{padding:9px 12px}
+.a .mod:not([open]) summary>span:nth-child(2){flex:1;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px}
+.a .hero{position:relative;overflow:hidden;padding:16px;background:linear-gradient(#c7ece6,#fff9dc)}
+.a svg{display:block;width:calc(100% + 32px);margin:-2px -16px -1px}
+.a .hero .go{margin:0 -16px -16px;border-radius:0;background:#095745;padding-bottom:5px}
+.a .cal span{border-radius:24px}
+.a .entry{box-shadow:0 3px 8px #0b514b09}
+.a .pledge .more{border-top:1px solid var(--line)}
+
+/* 朱墨周刊 */
+.b{--bg:#fff9ed;--paper:#fff9ed;--ink:#29231c;--muted:#6e5d4c;--line:#d4c7b2;--a:#a33120;--on:white;--soft:#f2e4d0;--r:0px}
+.b .phone{font-family:"Songti SC",SimSun,serif}
+.b .brand{font:italic bold 22px Georgia,serif}
+.b .bar,.b .tabs{border-color:var(--ink)}
+.b .pane{padding-inline:18px}
+.b .board h3{font-size:34px;letter-spacing:.16em}
+.b .mod,.b .entry{border-top:1px solid;margin:0}
+.b .mod:first-child,.b .log{border-top:4px double}
+.b .mod>summary,.b .entry,.b .hero{padding:9px 0}
+.b .mod>summary>span:nth-child(2){display:contents}
+.b .mod strong{font-size:15px;white-space:nowrap}
+.b .mod .sub{flex:1;text-align:right}
+.b .num{font:italic 18px Georgia;color:var(--a)}
+.b .info{padding:0 0 14px 28px}
+.b .info p{font-size:15px}
+.b .hero h3{font-size:clamp(18px,6.5cqi,24px);border-top:4px double;padding-top:12px}
+.b .hero em{display:inline-block;vertical-align:middle;margin:0 5px;font:bold 52px/1 Georgia;color:var(--a)}
+.b .hero small{display:block;clear:both;padding-top:8px}
+.b .go{display:flex;justify-content:space-between;padding:0 14px}
+.b .go:after{content:"→"}
+.b .pledge{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 6px;align-items:center}
+.b .pledge .row{display:block}
+.b .pledge .choices{grid-area:1/2/3/3;max-width:148px;margin:0}
+.b .pledge .key{min-width:44px;border:1px solid var(--a);background:none}
+.b .pledge .more{grid-column:1/-1}
+.b .tabs b{border-bottom:3px solid;background:none}
+
+/* 夜航仪表 */
+.c{--bg:#10141f;--paper:#1c2332;--ink:#f1f5ff;--muted:#b4bfd4;--line:#354154;--a:#c9f77c;--on:#182014;--soft:#303d4a;--r:14px}
+.c .phone{font-family:ui-monospace,monospace}
+.c .mods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.c .mod{margin:0;border:1px solid var(--line)}
+.c .mod[open],.c .mod:first-child{grid-column:1/-1}
+.c .mod>summary{display:block;position:relative;padding:14px 10px;min-height:126px}
+.c .mod>summary:after{position:absolute;right:9px;bottom:9px}
+.c .mod strong{font-size:15px}
+.c .metric{display:block;color:var(--a);font-size:20px;margin:8px 0 0}
+.c .mod:nth-child(even) .metric{color:#a5cafd}
+.c .ring{float:right;display:grid;place-items:center;width:84px;height:84px;background:radial-gradient(closest-side,var(--paper) 82%,transparent 84%),conic-gradient(var(--a) 75%,var(--line) 0);border-radius:50%;font-size:17px;margin:0 18px 0 0}
+.c .mod:first-child strong{display:block;padding-top:15px}
+.c .mod:last-child{grid-column:1/-1}
+.c .mod:last-child summary{min-height:90px}
+.c .mod:last-child .metric{float:right;margin:8px 16px 0 0}
+.c .hero{background:transparent;text-align:center;padding:0 0 10px;display:flex;flex-direction:column}
+.c .hero .eyebrow{order:-2}
+.c .hero .go{order:-1;margin:0 auto 12px;width:154px;height:154px;border-radius:50%;background:radial-gradient(closest-side,var(--a) 83%,var(--bg) 84% 92%,transparent 93%),repeating-conic-gradient(#91bdff 0 1deg,transparent 1deg 6deg);font-size:15px}
+.c .hero h3{font-size:21px}
+.c .pledge{border-left:3px solid #91bdff}
+.c .key{border:1px solid #596a82;border-radius:8px}
+.c .tabs b{background:var(--a);color:var(--on)}
+
+/* 靛蓝目录 */
+.e{--bg:#ecebfa;--paper:#fff;--ink:#1a1d43;--muted:#54577a;--line:#d4d4ed;--a:#4037bd;--on:white;--soft:#e6e4ff;--r:7px}
+.e .bar{background:#29265e;color:white}
+.e .bar b,.e .bar small{color:#e3e1ff}
+.e .pane{padding-inline:10px}
+.catalog{display:grid;grid-template-columns:30% minmax(0,1fr);align-items:start}
+.index{display:grid;gap:4px}
+.index button{padding:10px 4px 10px 8px;text-align:left;background:#dcdaf5;border-radius:9px 0 0 9px;min-height:76px;font-weight:bold}
+.index button[aria-pressed=true]{background:white;color:var(--a);box-shadow:inset 4px 0 var(--a)}
+.index .num{display:block;margin-bottom:4px}
+.sheet{background:white;border-radius:0 10px 10px 0;padding:15px 10px;min-height:476px}
+.sheet strong{font-size:19px}
+.sheet .info{padding:15px 0}
+.sheet .cal{gap:2px;font-size:11px}
+.sheet .metric{display:block;margin:18px 0;font:bold 24px/1.3 system-ui;color:var(--a)}
+.e .hero{padding:0 14px 14px 54px;position:relative;background:var(--a);color:white}
+.e .hero small{color:#efefff}
+.e .eyebrow{padding-top:14px}
+.e .go{background:#f6fc99;color:#272350}
+.e .entry{position:relative;padding-left:54px}
+.rail{position:absolute;left:0;top:0;bottom:0;width:39px;display:grid;place-items:center;writing-mode:vertical-rl;font:bold 16px monospace;letter-spacing:3px;border-radius:7px 0 0 7px;background:#2e297e;color:white}
+.e .pledge .rail{background:#f9d3a9;color:#633511}
+.e .pledge:last-child .rail{background:#c2eadd;color:#155549}
+.e .tabs b{background:var(--a);color:white}
+
+@container (max-width:340px){
+.b .pledge{display:block}
+.b .pledge .choices{margin-top:7px;max-width:none}
+.mod strong,.entry strong{font-size:14px}
+.pane{padding-inline:9px}
+.c .mod strong{font-size:13px}
+.index button{font-size:12px}
+}
+</style>
+</head>
+<body>
+<header>
+<b>life-sci　/　手机界面提案　01 — 04</b>
+<h1>看进度，记今天</h1>
+<p>按 PR #2 的 pledge-modules 分支设计。总览依模块清单排列，今天在记录锻炼下方列出两项约定。</p>
+<p>样机内可滚动、展开明细或切换目录。打卡按钮和底栏仅作展示，无需联网，不会保存记录。</p>
+<nav aria-label="对照方式">
+<button aria-pressed="true">双屏对照</button>
+<button aria-pressed="false">只看总览</button>
+<button aria-pressed="false">只看今天</button>
+</nav>
+</header>
+<main></main>
+<noscript>请启用 JavaScript 以显示八张离线样机。</noscript>
+<footer>公开示例 · 2026-11-26　/　jerusalem1187/self-mngt　/　PR #2 · 4cbcf32</footer>
+<script>
+const plans=[
+["a","松间日历","先看最近四周，再决定今天做什么。","锻炼日历展开在首屏。今天用山色衬托主按钮，约定各占一张白卡。"],
+["b","朱墨周刊","把总览当作一份能翻阅的周刊。","目录用横线和编号定位，展开复习题。今天放大分钟数，问题与快捷键左右对读。"],
+["c","夜航仪表","在暗处快速分辨不同指标。","总览用宽窄不同的仪表块。今天把常用动作放在圆形刻度中心，约定沿左侧色线排列。"],
+["e","靛蓝目录","在不同模块间切换时保留位置。","总览左选模块、右读明细。今天用连续编号标出记录顺序，色条分开锻炼和两项约定。"]
+]
+
+const titles=["日常锻炼","卡片复习","规则","时间预估","（示例）整理书桌","（示例）读书"]
+const subs=["隔天接上 3 / 4 次","今天待复习 3 张","screen_off：每周复盘时看","coding 留时间按 1.7 倍","本周还没记","今天还没记"]
+const values=["3 / 4","3 张","screen_off","1.7 倍","0 / 1 次","0 / 20 分钟"]
+
+const num=i=>'<span class="num">0'+(i+1)+'</span>'
+const metric=i=>'<span class="metric">'+values[i]+'</span>'
+
+const cal=s=>'<div class="cal">'+[..."一二三四五六日"].map(x=>'<b>'+x+'</b>').join("")+
+[...s].map((x,i)=>x==="-"?"<span></span>":'<span class="'+x+'" title="11月'+(i+2)+'日 · '+({d:"做到",m:"没做",o:"请假或不计"})[x]+'">'+(i+2)+'</span>').join("")+'</div>'
+
+const info=[
+'<p><b>3 / 4 次隔天接上</b><br>空了一天，第二天就接上的次数</p>11月2日 周一起的 4 周'+cal("doodddmddddddddmdddddddm----")+'<small>实心为达标，空框为没做，虚线为请假</small><p>达标 19 天 · 休息 0 天 · 没做 3 天 · 请假 2 天</p><b>今天 周四 · 还没记录</b>',
+'<p><b>1 天</b>　记录读取器遇到坏行怎么处理？</p><p><b>7 天</b>　为什么 SQLite 文件不提交？</p><p><b>7 天</b>　某一类任务样本少于 5 个时，总览显示什么？</p><p>近 30 天复习想起 4 / 5 · 4 张已掌握</p>',
+'<p>过去 28 天（不含今天）</p>做到了 / 没做到 / 不适用或未记<p>gate1　7 / 1 / 20<br>gate2　8 / 0 / 20<br>screen_off　19 / 2 / 7</p>近 7 天有两次没做到 · 周复盘时换个预防办法',
+'<p><b>coding · 7 组记录</b><br>通常 1.5 倍，留时间按 1.7 倍</p><p><b>writing · 2 组记录</b><br>记录还不够：已有 2 组，满 5 组后显示。</p>',
+'<p><b>0 / 1 次 · 本周</b><br>这一期到 11月29日 周日</p><p>最近 4 周 · 每格一周</p><p>10/26 做到 · 11/02 不计<br>11/09 做到 · 11/16 没做</p>做到 2 周 · 没做 1 周 · 不计 1 周',
+'<p><b>0 / 20 分钟 · 今天</b><br>今天过完再计入下面的格子</p>'+cal("-------ddmddoooddmdddddm----")+'<small>实心为做到，空框为没做，虚线为不计</small><p>做到 11 天 · 没做 3 天 · 不计 3 天</p>11月9日 周一开始，到 12月6日 周日结束。'
+]
+
+const summary=i=>'<span><strong>'+titles[i]+'</strong><span class="sub">'+subs[i]+'</span></span>'
+const bodyOf=i=>'<div class="info">'+info[i]+'</div>'
+
+function board(k){
+  let list
+  if(k==="e"){
+    list='<div class="catalog"><div class="index">'+
+      titles.map((t,i)=>'<button data-i="'+i+'" aria-pressed="'+(i===5)+'">'+num(i)+t+'</button>').join("")+
+      '</div><div class="sheet" aria-live="polite">'+sheet(5)+'</div></div>'
+  }else{
+    list='<div class="mods">'+titles.map((t,i)=>{
+      const lead=k!=="c"?num(i):i===0?'<b class="ring">3 / 4</b>':i===5?metric(i):""
+      return '<details class="mod" '+
+        ((k==="a"&&i===0)||(k==="b"&&i===1)?"open":"")+
+        '><summary>'+lead+summary(i)+
+        (k==="c"&&i>0&&i<5?metric(i):"")+
+        '</summary>'+bodyOf(i)+'</details>'
+    }).join("")+'</div>'
+  }
+  return '<div class="row"><h3>总览</h3><small>数据截至 2026-11-25</small></div>'+
+    '<p class="stamp">SAMPLE DATA · 示例数据，不是真实记录</p>'+
+    list+
+    '<div class="foot">生成于 2026-11-26 09:02 · 数据截至 2026-11-25<br>后台状态：后台任务 2 小时前运行 · 读不了的行 0 条</div>'
+}
+
+function sheet(i){
+  return summary(i)+metric(i)+bodyOf(i)
+}
+
+const hills='<svg viewBox="0 0 360 78" aria-hidden="true">'+
+  '<circle cx="275" cy="29" r="23" fill="#f6bb54"/>'+
+  '<path fill="#91c6af" d="M0 39Q60 0 127 37T260 43T360 20V78H0Z"/>'+
+  '<path fill="#458e79" d="M0 44Q65 79 143 42T274 47T360 34V78H0Z"/>'+
+  '<path fill="#095745" d="M0 52Q52 35 121 59T266 59T360 50V78H0Z"/>'+
+  '</svg>'
+
+const keys=arr=>'<div class="choices">'+arr.map(x=>
+  '<span class="key">'+
+  (typeof x==="number"?x+' <small>分钟</small>':x)+
+  '</span>'
+).join("")+'</div>'
+
+const more=(name,arr)=>'<details class="more"><summary>'+name+
+  '</summary>'+keys(arr)+'</details>'
+
+const rail=(k,i)=>k==="e"?'<span class="rail">0'+i+'</span>':""
+
+function pledge(k,i){
+  const desk=i===4
+  return '<div class="entry pledge">'+rail(k,i-1)+
+    '<div class="row"><strong>'+titles[i]+'</strong><small>'+subs[i]+'</small></div>'+
+    '<p>'+(desk?"这周整理过书桌了吗？":"今天读了多久？")+'</p>'+
+    keys(desk?["做了"]:[10,20,30])+
+    more("请假或暂停",[desk?"本周请假":"今天请假","暂停"])+
+    '</div>'
+}
+
+function today(k){
+  const title=k==="b"?"今天活动 <em>10</em> 分钟就行":"今天活动 10 分钟就行"
+
+  const hero='<div class="hero">'+rail(k,1)+
+    '<div class="row eyebrow">今天 · 11月26日 周四'+
+    '<span class="light">◐ 黄灯 · 今天接上</span></div>'+
+    '<h3>'+title+'</h3>'+
+    '<p>昨天空了一天，今天接上就好。</p>'+
+    '<small>今天可以看看：提醒卡 23</small>'+
+    (k==="a"?hills:"")+
+    '<div class="go">记 10 分钟活动</div></div>'
+
+  const log='<details class="entry log"><summary>'+rail(k,2)+
+    '记录锻炼 <small>日常活动 · 中高强度 · 睡眠</small></summary>'+
+    '<p>日常活动</p>'+keys([10,20,30,45,60])+
+    '<div class="choices"><span class="field">自定义分钟数</span>'+
+    '<span class="key">记下</span></div>'+
+    '<p>中高强度</p>'+keys([30,45,60])+
+    '<p>睡眠</p>'+keys(["昨晚按时睡觉"])+
+    more("今天请假：生病或出行",["生病","出行"])+
+    '</details>'
+
+  return hero+log+pledge(k,4)+pledge(k,5)
+}
+
+function phone(k,name){
+  const b=name==="总览"
+  const tabs=["今天","复习","规则","总览","设置"].map(t=>
+    '<span>'+(t===name?'<b>'+t+'</b>':t)+'</span>'
+  ).join("")
+
+  return '<figure class="'+(b?"board":"today")+'">'+
+    '<figcaption>'+name+(b?" · 只读":" · 打卡")+
+    '<span>life-sci / '+(b?"BRD":"TDY")+'</span></figcaption>'+
+    '<div class="phone">'+
+    '<div class="bar"><div class="row">'+
+    '<span class="brand">life-sci</span>'+
+    '<b>演示 · 不上传</b></div>'+
+    '<small>演示模式：当前是示例数据，不会上传。</small></div>'+
+    '<div class="pane" tabindex="0" aria-label="'+name+'样机">'+
+    (b?board(k):today(k))+
+    '</div><div class="tabs">'+tabs+'</div></div></figure>'
+}
+
+const main=document.querySelector("main")
+
+main.innerHTML=plans.map(([k,title,idea,change],i)=>
+  '<article class="'+k+'">'+
+  '<aside><small>0'+(i+1)+'</small>'+
+  '<h2>'+title+'</h2><p>'+idea+'</p><p>'+change+'</p></aside>'+
+  phone(k,"总览")+phone(k,"今天")+
+  '</article>'
+).join("")
+
+document.querySelectorAll("nav button").forEach((b,i,all)=>b.onclick=()=>{
+  all.forEach(x=>x.setAttribute("aria-pressed",x===b))
+  main.classList.toggle("single",i!==0)
+  main.dataset.mode=["","总览","今天"][i]
+})
+
+document.querySelectorAll(".index button").forEach((b,i,all)=>b.onclick=()=>{
+  all.forEach(x=>x.setAttribute("aria-pressed",x===b))
+  document.querySelector(".sheet").innerHTML=sheet(i)
+})
+</script>
+</body>
+</html>
