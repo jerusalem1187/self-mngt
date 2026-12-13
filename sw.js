@@ -4,7 +4,7 @@
 // - Same-origin files that are not in SHELL go to the network and are not stored.
 // - VERSION is stamped by tools/build_app.py with a hash of the shell files; a new version
 //   installs a new cache and deletes the old ones.
-const VERSION = "lifesci-0.1.0-b0bb4c93c1";
+const VERSION = "lifesci-0.3.0-e4f776cd32";
 const SHELL = [
   "./",
   "index.html",
@@ -12,6 +12,9 @@ const SHELL = [
   "app.css",
   "app.js",
   "views.js",
+  "pages.js",
+  "core.js",
+  "store2.js",
   "sync.js",
   "uistate.js",
   "dom.js",
@@ -19,6 +22,7 @@ const SHELL = [
   "manifest.webmanifest",
   "offline.html",
   "state.json",
+  "demo-v2.json",
   "icons/icon-192.png",
   "icons/icon-512.png",
   "icons/icon-maskable-512.png",

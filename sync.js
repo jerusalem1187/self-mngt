@@ -15,6 +15,14 @@ export const SRC = "app";
 export const SCHEMAS = {"floor": ["date", "kind", "minutes", "src", "id"], "checks": ["date", "rule_id", "kept", "tag", "src", "id"], "recall": ["date", "card_id", "result", "src", "id"], "estimates": ["date", "task_id", "event", "class", "hours", "src", "id"]};
 export const ENUMS = {"floor.kind": ["move", "hard", "bed", "sick", "travel"], "checks.kept": ["y", "n", "na"], "recall.result": ["y", "n"], "estimates.event": ["est", "done"]};
 
+// V2 records (modules, entries, exceptions, notes) are JSON objects, one per line, in
+// data/v2/modules.jsonl (module and layout records) and data/v2/<year>.jsonl (everything else).
+// JSON escapes commas, quotes and newlines, so review text keeps its punctuation and line breaks
+// without the CSV restrictions above. The id rule is the same: a known id is never written twice.
+export const V2 = "v2";
+export const V2_TYPES = ["module", "layout", "entry", "void", "exception", "summary"];
+const V2_MAX = 20000;                          // characters per record
+
 const QUEUE_KEY = "lifesci.queue.v1";
 const RECENT_KEY = "lifesci.recent.v1";
 
@@ -62,8 +70,23 @@ function isIsoDate(s) {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
 
+/** Strict writer for one V2 record. */
+export function validateRecord(row) {
+  if (!row || typeof row !== "object") return "not an object";
+  if (!V2_TYPES.includes(row.type)) return "bad type";
+  if (!row.id || !/^[\w-]{6,64}$/.test(String(row.id))) return "missing id";
+  if (!isIsoDate(String(row.date || ""))) return "bad date";
+  if ((row.type === "entry" || row.type === "module") && !/^[a-z0-9_-]{1,40}$/.test(String(row.mid || ""))) return "bad module id";
+  if (row.type === "void" && !row.target) return "missing target";
+  let text;
+  try { text = JSON.stringify(row); } catch (e) { return "not serialisable"; }
+  if (text.length > V2_MAX) return "too long";
+  return null;
+}
+
 /** Strict writer: returns an error string, or null when the row may be written. */
 export function validateRow(ledger, row) {
+  if (ledger === V2) return validateRecord(row);
   const cols = SCHEMAS[ledger];
   if (!cols) return `unknown ledger ${ledger}`;
   for (const c of cols) {
@@ -87,8 +110,59 @@ export function rowToLine(ledger, row) {
   return SCHEMAS[ledger].map((c) => (row[c] === undefined || row[c] === null ? "" : String(row[c]))).join(",");
 }
 
-export function ledgerPath(ledger, date) {
+export function ledgerPath(ledger, date, row = null) {
+  if (ledger === V2) return row && (row.type === "module" || row.type === "layout") ? "data/v2/modules.jsonl" : `data/v2/${String(date).slice(0, 4)}.jsonl`;
   return `data/${ledger}/${String(date).slice(0, 4)}.csv`;
+}
+
+/** Lenient reader for a JSONL file: a line that is not a JSON object is reported and skipped. */
+export function parseJsonl(text) {
+  const records = [];
+  let bad = 0;
+  for (const line of String(text || "").replace(/^\uFEFF/, "").split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    try {
+      const v = JSON.parse(line);
+      if (v && typeof v === "object" && v.id) records.push(v); else bad += 1;
+    } catch (e) { bad += 1; }
+  }
+  return { records, bad };
+}
+
+/** Append V2 records to JSONL text: skips known ids, repairs a missing final newline. */
+export function appendJsonl(text, rows) {
+  let out = String(text || "");
+  if (out && !out.endsWith("\n")) out += "\n";
+  const seen = new Set(parseJsonl(out).records.map((r) => String(r.id)));
+  const added = [];
+  const skipped = [];
+  for (const row of rows) {
+    const err = validateRecord(row);
+    if (err) throw new SyncError("invalid", `v2: ${err}`);
+    if (seen.has(String(row.id))) { skipped.push(row.id); continue; }
+    out += `${JSON.stringify(row)}\n`;
+    seen.add(String(row.id));
+    added.push(row.id);
+  }
+  return { text: out, added, skipped };
+}
+
+/** Rows of a legacy CSV ledger as objects (header from the first line; bad lines skipped). */
+export function parseCsv(ledger, text) {
+  const cols = SCHEMAS[ledger];
+  const rows = [];
+  const lines = String(text || "").replace(/^\uFEFF/, "").split(/\r?\n/);
+  for (let i = 1; i < lines.length; i += 1) {
+    if (!lines[i].trim()) continue;
+    const cells = lines[i].split(",").map((c) => c.trim());
+    if (cells.length > cols.length) continue;
+    const row = {};
+    cols.forEach((c, k) => { row[c] = cells[k] || ""; });
+    if (validateRow(ledger, { ...row, id: row.id || `line-${i}` })) continue;
+    if (!row.id) row.id = `${ledger}-${row.date}-${i}`;
+    rows.push(row);
+  }
+  return rows;
 }
 
 /** Ids already present in a ledger file (the id is the last column). */
@@ -109,6 +183,7 @@ export function existingIds(text) {
  * skips rows whose id is already there, writes LF line endings and ends with a newline.
  */
 export function appendRows(text, ledger, rows) {
+  if (ledger === V2) return appendJsonl(text, rows);
   let out = String(text || "");
   if (!out.replace(/^﻿/, "").trim()) out = `${SCHEMAS[ledger].join(",")}\n`;
   else if (!out.endsWith("\n")) out += "\n";
@@ -128,6 +203,12 @@ export function appendRows(text, ledger, rows) {
 
 export function commitMessage(ledger, rows) {
   const r = rows[0];
+  if (ledger === V2) {
+    // Kinds and module ids only: never any text the user typed.
+    const head = ["app: v2", r.type, /^[a-z0-9_-]+$/.test(String(r.mid || "")) ? r.mid : "", r.type === "exception" ? r.kind : ""]
+      .filter(Boolean).join(" ");
+    return rows.length > 1 ? `${head} (+${rows.length - 1})` : head;
+  }
   const what = { floor: [r.kind, r.minutes], checks: [r.rule_id, r.kept], recall: [r.card_id, r.result], estimates: [r.task_id, r.event] }[ledger] || [];
   const head = ["app:", ledger, ...what.filter((x) => x !== "" && x !== undefined && x !== null)].join(" ");
   return rows.length > 1 ? `${head} (+${rows.length - 1})` : head;
@@ -231,7 +312,7 @@ const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  */
 export async function appendToLedger(gh, ledger, rows, { retries = 3, backoffMs = 400, sleep = defaultSleep } = {}) {
   if (!rows.length) return { written: 0, skipped: 0, attempts: 0 };
-  const path = ledgerPath(ledger, rows[0].date);
+  const path = ledgerPath(ledger, rows[0].date, rows[0]);
   let attempt = 0;
   for (;;) {
     attempt += 1;
@@ -293,10 +374,12 @@ export class Queue {
     const err = validateRow(ledger, row);
     if (err) throw new SyncError("invalid", `${ledger}: ${err}`);
     const items = this.all();
-    const same = (a, b) => SCHEMAS[ledger].every((c) => c === "id" || String(a[c] ?? "") === String(b[c] ?? ""));
+    const strip = (r) => JSON.stringify({ ...r, id: "", rec: "", rec0: "", at: "" });
+    const same = ledger === V2 ? (a, b) => strip(a) === strip(b)
+      : (a, b) => SCHEMAS[ledger].every((c) => c === "id" || String(a[c] ?? "") === String(b[c] ?? ""));
     for (const it of items) {
       if (it.row.id === row.id) return { added: false, item: it };
-      if (it.ledger === ledger && same(it.row, row) && now.getTime() - Date.parse(it.queued_at) < dedupeMs) {
+      if (it.ledger === ledger && same(it.row, row) && now.getTime() - Date.parse(it.queued_at) < (ledger === V2 ? Math.min(dedupeMs, 1500) : dedupeMs)) {
         return { added: false, item: it };
       }
     }
@@ -326,11 +409,18 @@ export class Queue {
     this.storage.setItem(this.recentKey, JSON.stringify(this.recent().concat(done).slice(-200)));
   }
 
-  /** Drop "sent" rows that the state file (built at builtAt) must already contain. */
+  /** Drop "sent" rows that the state file (built at builtAt) must already contain. V2 rows stay until seen in their file. */
   pruneRecent(builtAt) {
     const t = Date.parse(builtAt);
     if (Number.isNaN(t)) return;
-    this.storage.setItem(this.recentKey, JSON.stringify(this.recent().filter((it) => Date.parse(it.synced_at) >= t)));
+    this.storage.setItem(this.recentKey, JSON.stringify(this.recent().filter((it) => it.ledger === V2 || Date.parse(it.synced_at) >= t)));
+  }
+
+  /** Drop "sent" V2 rows whose ids were read back from the repository. */
+  dropRecent(ids) {
+    const seen = ids instanceof Set ? ids : new Set(ids);
+    const keep = this.recent().filter((it) => !(it.ledger === V2 && seen.has(it.row.id)));
+    this.storage.setItem(this.recentKey, JSON.stringify(keep));
   }
 
   clear() {
@@ -353,9 +443,10 @@ export class Queue {
     let added = 0;
     let skipped = 0;
     for (const it of data.items) {
-      if (!it || !SCHEMAS[it.ledger] || !it.row || validateRow(it.ledger, it.row) || known.has(it.row.id)) { skipped += 1; continue; }
-      const row = {};
-      for (const c of SCHEMAS[it.ledger]) row[c] = it.row[c] === undefined ? "" : it.row[c];
+      if (!it || !(SCHEMAS[it.ledger] || it.ledger === V2) || !it.row || validateRow(it.ledger, it.row) || known.has(it.row.id)) { skipped += 1; continue; }
+      let row = {};
+      if (it.ledger === V2) row = { ...it.row };
+      else for (const c of SCHEMAS[it.ledger]) row[c] = it.row[c] === undefined ? "" : it.row[c];
       items.push({ ledger: it.ledger, row, queued_at: String(it.queued_at || new Date().toISOString()), tries: 0, error: "" });
       known.add(row.id);
       added += 1;
@@ -392,7 +483,7 @@ export async function flush(gh, queue, opts = {}) {
   try {
     const groups = new Map();
     for (const it of queue.all()) {
-      const path = ledgerPath(it.ledger, it.row.date);
+      const path = ledgerPath(it.ledger, it.row.date, it.row);
       if (!groups.has(path)) groups.set(path, { ledger: it.ledger, rows: [] });
       groups.get(path).rows.push(it.row);
     }
