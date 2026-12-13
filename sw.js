@@ -4,7 +4,7 @@
 // - Same-origin files that are not in SHELL go to the network and are not stored.
 // - VERSION is stamped by tools/build_app.py with a hash of the shell files; a new version
 //   installs a new cache and deletes the old ones.
-const VERSION = "lifesci-0.3.0-e4f776cd32";
+const VERSION = "lifesci-0.3.0-6db4b85409";
 const SHELL = [
   "./",
   "index.html",

@@ -3,6 +3,7 @@
 // typed only ever goes into text nodes (dom.js), never into markup.
 import { h, tpl, fill, cnDate, parseDay } from "./dom.js";
 import { mottoBlock } from "./motto.js";
+import { pledgeStrip } from "./views.js";
 import * as C from "./core.js";
 
 const WEEK = ["一", "二", "三", "四", "五", "六", "日"];
@@ -269,6 +270,8 @@ export function renderToday(root, ctx) {
     reminders.length ? h("p", { class: "notice" }, tpl("i-shield"), h("span", {}, `提醒：${reminders.map((t) => t.def.name).join("、")} 到时间了。`)) : null,
     groups.now.length ? h("div", { class: "stack" }, groups.now) : h("p", { class: "empty" }, "现在这个时段没有要做的事。"),
     fold("later", groups.later), fold("past", groups.past), fold("done", groups.done), fold("off", groups.off),
+    // Pledges still come from the state file (PR 2). They sit under the V2 list, not inside it.
+    pledgeStrip(ctx),
     h("p", { class: "muted foot" }, "首页只显示没隐藏的模块；排期和进度在本机计算，离线也能记。"),
     h("button", { type: "button", class: "btn wide", on: { click: () => actions.go("calendar") } }, "看今天的手记")));
   sizeBars(root);
