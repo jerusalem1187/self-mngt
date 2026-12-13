@@ -1,18 +1,22 @@
-// life-sci app controller: loads state.json, renders the five screens, appends ledger rows.
+// life-sci app controller. Loads the state file and the V2 records, renders the screens, appends rows.
 // Two modes:
-//   demo  no token configured. Uses the bundled sample state.json and a separate local queue.
-//         Nothing is ever sent.
-//   live  owner, repo and token are set. Reads state.json from the private repo and appends rows
-//         to its ledgers through sync.js.
-import { GitHub, Queue, SyncError, SRC, fetchState, flush, localOverlay, logicalDate, uuid } from "./sync.js";
+//   demo  no token configured. Uses the bundled samples (state.json, demo-v2.json) and separate local
+//         keys for the queue, drafts and cache. Nothing is ever sent.
+//   live  owner, repo and token are set. Reads the private repo, appends rows to its ledgers through
+//         sync.js. Schedules and progress are computed here, so an old state file does not stop logging.
+import { GitHub, Queue, SyncError, SRC, V2, fetchState, flush, localOverlay, uuid } from "./sync.js";
 import * as ui from "./uistate.js";
-import { renderToday, renderRecall, renderRules, renderBoard, renderSettings } from "./views.js";
+import * as C from "./core.js";
+import { Store, readRemote } from "./store2.js";
+import { renderRecall, renderRules, renderBoard, renderSettings } from "./views.js";
+import { renderToday, renderCalendar, renderStats, renderModules, renderForm, renderEditor } from "./pages.js";
 
-export const APP_VERSION = "0.1.0";
+export const APP_VERSION = "0.3.0";
 
-const K = { settings: "lifesci.settings.v1", token: "lifesci.token.v1", state: "lifesci.state.v1", last: "lifesci.lastsync.v1", mottos: "lifesci.mottos.v1" };
+const K = { settings: "lifesci.settings.v1", token: "lifesci.token.v1", state: "lifesci.state.v1", last: "lifesci.lastsync.v1", mottos: "lifesci.mottos.v1", view: "lifesci.view.v1" };
 const MOTTOS_PATH = "out/mottos.json";
-const SCREENS = ["today", "recall", "rules", "board", "settings"];
+const FIRST_YEAR = 2026;
+const SCREENS = ["today", "calendar", "stats", "modules", "settings", "recall", "rules", "board", "form", "editor"];
 const ERR = {
   auth: "Token 无效，或没有这个仓库的读写权限。",
   network: "暂时没网，记录已先存在本机。",
@@ -33,9 +37,13 @@ const app = {
   state: null,
   mottos: null,
   queue: null,
+  v2: null,
+  ix: null,
   mode: "demo",
   status: { online: navigator.onLine, pending: 0, lastSync: store.getItem(K.last) || "", lastResult: "", message: "" },
   cacheVersion: "",
+  ui: readView(),
+  timer: 0,
 };
 
 function readJson(key, fallback) {
@@ -45,6 +53,13 @@ function readJson(key, fallback) {
   } catch (e) {
     return fallback;
   }
+}
+
+function readView() {
+  try { const v = JSON.parse(window.sessionStorage.getItem(K.view) || "{}"); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; }
+}
+function saveView() {
+  try { window.sessionStorage.setItem(K.view, JSON.stringify({ ...app.ui, formMsg: "", editorMsg: "" })); } catch (e) { /* memory only */ }
 }
 
 function token() { return store.getItem(K.token) || ""; }
@@ -58,13 +73,27 @@ function setMode() {
   app.mode = app.settings.owner && app.settings.repo && token() ? "live" : "demo";
   // Demo rows live under their own keys, so they can never be sent once a token is added.
   app.queue = app.mode === "live" ? new Queue(store) : new Queue(store, { key: "lifesci.demo.queue.v1", recentKey: "lifesci.demo.recent.v1" });
+  app.v2 = new Store(store, app.mode, app.queue);
 }
 
-/** The day rows are written for. The demo follows the sample's own date so it stays coherent. */
-function today() {
-  if (app.mode === "demo" && app.state) return app.state.today;
-  return logicalDate(new Date(), app.state ? app.state.cutoff_hour : 4);
+function cutoff() { return app.state ? app.state.cutoff_hour ?? 4 : 4; }
+
+/**
+ * The clock. Live: the device clock. Demo: the sample's own date at the current time of day, so the
+ * sample stays coherent; ?now=2026-11-27T16:00 sets another demo moment (demo only).
+ */
+function now() {
+  if (app.mode !== "demo" || !app.state) return new Date();
+  const pick = new URLSearchParams(window.location.search).get("now") || "";
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(pick)) return new Date(`${pick}:00`);
+  const t = new Date();
+  const min = t.getHours() * 60 + t.getMinutes();
+  const day = min < cutoff() * 60 ? C.addDays(app.state.today, 1) : app.state.today;
+  return C.atMinute(day, min);
 }
+
+/** The logical day rows are written for. */
+function today() { return C.logicalDate(now(), cutoff()); }
 
 function nowText() {
   const d = new Date();
@@ -77,23 +106,36 @@ function nowText() {
 function context() {
   const day = today();
   return {
-    state: app.state, mode: app.mode, today: day, stale: app.state.today !== day,
+    state: app.state, mode: app.mode, today: day, now: now(), stale: app.state.today !== day,
     overlay: localOverlay(app.queue, day), settings: { ...app.settings, hasToken: Boolean(token()) },
     status: app.status, actions, version: APP_VERSION, cacheVersion: app.cacheVersion,
     mottos: app.mode === "live" ? app.mottos : null,
+    ix: app.ix, store: app.v2, ui: { ...app.ui, demoNow: new URLSearchParams(window.location.search).has("now") },
   };
 }
 
-function render() {
+function holdsFocus(id) {
+  const el = $(id);
+  return el && el.contains(document.activeElement) && document.activeElement !== el;
+}
+
+/** Rebuild the screens. A form being typed in is not rebuilt by background updates (`force` overrides). */
+function render(force = []) {
   if (!app.state) return;
+  app.ix = app.v2.index(cutoff(), today());
   app.status.pending = app.queue.all().length;
   const ctx = context();
   keeper.keep(() => {
     renderToday($("today"), ctx);
+    renderCalendar($("calendar"), ctx);
+    renderStats($("stats"), ctx);
+    renderModules($("modules"), ctx);
     renderRecall($("recall"), ctx);
     renderRules($("rules"), ctx);
     renderBoard($("board"), ctx);
     renderSettings($("settings"), ctx);
+    if (force.includes("form") || !holdsFocus("form")) renderForm($("form"), ctx);
+    if (force.includes("editor") || !holdsFocus("editor")) renderEditor($("editor"), ctx);
   });
   const chip = $("mode-chip");
   chip.textContent = app.mode === "demo" ? "演示 · 不上传" : (app.status.online ? "已连接" : "离线");
@@ -102,10 +144,33 @@ function render() {
   const sync = $("sync-chip");
   sync.hidden = app.status.pending === 0;
   sync.textContent = app.mode === "demo" ? `演示记录 ${app.status.pending} 条` : `等待同步 ${app.status.pending} 条`;
+  const tab = { recall: "today", rules: "today", form: "today", editor: "modules", board: "stats" }[body.dataset.screen] || body.dataset.screen;
   for (const b of document.querySelectorAll(".tabs button")) {
-    if (b.dataset.go === body.dataset.screen) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+    if (b.dataset.go === tab) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   }
   viewportNote();
+  schedule();
+}
+
+/** Re-render by itself when a window opens or closes, the day turns, and once a minute for "time left". */
+function schedule() {
+  window.clearTimeout(app.timer);
+  if (!app.ix) return;
+  const t = now().getTime();
+  const next = Math.min(C.nextBoundary(app.ix, now()), t + 60000);
+  app.timer = window.setTimeout(() => { if (document.visibilityState !== "hidden") render(); remindIfDue(); }, Math.max(1000, next - t + 500));
+}
+
+const reminded = new Set();
+function remindIfDue() {
+  if (!("Notification" in window) || Notification.permission !== "granted" || !app.ix) return;
+  for (const t of C.todayTasks(app.ix, now())) {
+    if (!t.remindDue) continue;
+    const key = `${t.mid}|${t.date}`;
+    if (reminded.has(key)) continue;
+    reminded.add(key);
+    navigator.serviceWorker?.ready.then((reg) => reg.showNotification(`${t.def.name}：到时间了`, { body: "打开应用记一下。", tag: key, icon: "icons/icon-192.png" })).catch(() => {});
+  }
 }
 
 /** Settings shows the live window size and layout class, so the real folded and unfolded sizes can be read off the device. */
@@ -119,7 +184,9 @@ function viewportNote() {
 
 function go(screen) {
   if (!SCREENS.includes(screen)) return;
+  if (!["form", "editor"].includes(screen)) app.ui.back = screen;
   keeper.go(screen);
+  saveView();
   render();
 }
 
@@ -139,9 +206,16 @@ async function loadDemoState() {
   return res.json();
 }
 
+async function loadDemoV2() {
+  const res = await fetch("demo-v2.json", { cache: "no-store" });
+  if (!res.ok) throw new Error("demo records missing");
+  const data = await res.json();
+  app.v2.setBase(data.records || [], data.legacy || []);
+}
+
 /** Live mode with nothing readable yet: logging still works, every derived part is empty. */
 function blankState(reason) {
-  const day = logicalDate(new Date(), 4);
+  const day = C.logicalDate(new Date(), 4);
   return {
     schema: 1, built_at: new Date().toISOString(), today: day, data_through: "—", sample: false, cutoff_hour: 4,
     light: "green", shield: false, blank: true,
@@ -179,11 +253,27 @@ async function refreshMottos() {
   }
 }
 
+/** V2 records and the old exercise ledger, straight from the repository. A failure keeps the cache. */
+async function refreshV2() {
+  if (app.mode !== "live") return;
+  try {
+    const res = await readRemote(client(), FIRST_YEAR, Math.max(FIRST_YEAR, new Date().getFullYear()));
+    app.v2.setBase(res.records, res.legacy);
+  } catch (e) {
+    app.status.lastResult = `${ERR[e instanceof SyncError ? e.kind : "http"] || ERR.http}（记录用的是本机缓存）`;
+  }
+}
+
 async function refreshState() {
-  if (app.mode === "demo") { useState(await loadDemoState()); app.mottos = null; return; }
-  const state = await fetchState(client(), app.settings.statePath);
-  useState(state);
-  store.setItem(K.state, JSON.stringify(state));
+  if (app.mode === "demo") { useState(await loadDemoState()); await loadDemoV2(); app.mottos = null; return; }
+  const v2 = refreshV2();
+  try {
+    const state = await fetchState(client(), app.settings.statePath);
+    useState(state);
+    store.setItem(K.state, JSON.stringify(state));
+  } finally {
+    await v2;
+  }
   await refreshMottos();
 }
 
@@ -215,13 +305,52 @@ async function syncNow(manual = false) {
   render();
 }
 
+// ---------------------------------------------------------------- V2 records
+
+function newRecord(type, fields) {
+  return { v: 2, type, id: uuid(), rec: C.isoLocal(now()), src: SRC, ...fields };
+}
+
+/** Queue one V2 record (it survives anything from here on), then try to send it. */
+function put(record, message = "") {
+  try {
+    app.queue.add(V2, record);
+  } catch (e) {
+    say(ERR.invalid);
+    return false;
+  }
+  if (message) app.status.message = message;
+  render();
+  syncNow();
+  return true;
+}
+
+function clean(values) {
+  const out = {};
+  for (const [k, v] of Object.entries(values || {})) {
+    if (v === "" || v === undefined || v === null) continue;
+    if (k === "questions") {
+      const qs = (v || []).filter((q) => q && String(q.text || "").trim()).map((q) => (q.due ? { text: q.text, due: q.due } : { text: q.text }));
+      if (qs.length) out.questions = qs;
+      continue;
+    }
+    if (k === "checks") {
+      const cs = (v || []).filter((c) => c && c.qid && (c.verdict || c.reason));
+      if (cs.length) out.checks = cs;
+      continue;
+    }
+    out[k] = v;
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- actions
 
 const actions = {
   go,
   syncNow,
 
-  /** Append one row: queue it first (so it survives anything), then try to send. */
+  /** Append one legacy ledger row (card recall, rules): queue it first, then try to send. */
   log(ledger, fields, ...forget) {
     const row = { date: today(), ...fields, src: SRC, id: uuid() };
     try {
@@ -241,6 +370,149 @@ const actions = {
     render();
   },
 
+  /** V2: a pending record is taken out of the queue; a sent one gets a void record. */
+  undoRecord(id) {
+    if (app.queue.all().some((it) => it.row.id === id)) { app.queue.remove([id]); render(); return; }
+    const target = app.ix.byId.get(id) || app.ix.legacy.find((r) => r.id === id);
+    put(newRecord("void", { target: id, date: (target && target.date) || today() }), "已撤销。");
+  },
+
+  addExercise(date, minutes) {
+    const opt = app.v2.draft(`ex-opts|${date}`) || {};
+    const values = { minutes };
+    if (opt.item) values.item = opt.item;
+    if (opt.intensity) values.intensity = opt.intensity;
+    if (opt.note && opt.note.trim()) values.note = opt.note.trim();
+    if (put(newRecord("entry", { mid: "exercise", date, at: C.isoLocal(now()), values }))) app.v2.dropDraft(`ex-opts|${date}`);
+    render();
+  },
+
+  addEntry(mid, date, values, { win } = {}) {
+    const rec = newRecord("entry", { mid, date, at: C.isoLocal(now()), values });
+    if (Number.isInteger(win)) rec.win = win;
+    put(rec);
+  },
+
+  addException(mid, date, kind, extra = {}) {
+    const rec = newRecord("exception", { mid, date, kind });
+    if (extra.value) rec.value = extra.value;
+    if (extra.to) rec.to = extra.to;
+    put(rec, `已记下：${C.EXC[kind] || kind}。`);
+  },
+
+  saveSummary(date, text) {
+    app.v2.dropDraft(`summary|${date}`);
+    put(newRecord("summary", { date, text: String(text || "") }), "总结已保存。");
+  },
+
+  saveDraft(key, value, rerender = true) {
+    app.v2.saveDraft(key, value);
+    if (rerender) render();
+  },
+
+  dropDraft(key) { app.v2.dropDraft(key); },
+
+  rerender(screen) { render([screen]); },
+
+  setUi(patch) { Object.assign(app.ui, patch); saveView(); render(); },
+
+  pickDate(date) { app.ui.calDate = date; app.ui.calMonth = date; saveView(); render(); },
+
+  openForm(mid, date, { editId = null, win } = {}) {
+    app.ui.form = { mid, date, editId, win };
+    app.ui.formMsg = "";
+    keeper.go("form");
+    saveView();
+    render(["form"]);
+    $("form").scrollTop = 0;
+  },
+
+  closeForm(message) {
+    app.ui.form = null;
+    app.status.message = message || "";
+    go(app.ui.back && app.ui.back !== "form" ? app.ui.back : "today");
+  },
+
+  submitForm(def, f, work) {
+    const missing = C.missingFields(def, work.values, work.level);
+    if (missing.length) {
+      app.ui.formMsg = `还没填：${missing.join("、")}。草稿已存在本机。`;
+      app.v2.saveDraft(`form|${f.mid}|${f.date}|${f.editId || ""}`, work);
+      render(["form"]);
+      return;
+    }
+    const at = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(work.at || "") ? new Date(`${work.at.slice(0, 16)}:00`) : now();
+    if (at.getTime() > now().getTime() + 60000) {
+      app.ui.formMsg = "活动时间不能晚于现在。";
+      render(["form"]);
+      return;
+    }
+    const old = f.editId ? app.ix.byId.get(f.editId) : null;
+    const rec = newRecord("entry", { mid: f.mid, date: f.date, at: C.isoLocal(at), values: clean(work.values) });
+    if (def.template === "market") rec.level = work.level || def.level || "std";
+    if (Number.isInteger(work.win)) rec.win = work.win;
+    if (old) { rec.replaces = old.id; rec.rec0 = old.rec0 || old.rec; }
+    if (!put(rec)) return;
+    app.v2.dropDraft(`form|${f.mid}|${f.date}|${f.editId || ""}`);
+    actions.closeForm(old ? "已修改，原始填写时间保留。" : "已提交。");
+  },
+
+  openEditor(mid) {
+    app.ui.editor = { mid };
+    app.ui.editorMsg = "";
+    keeper.go("editor");
+    saveView();
+    render(["editor"]);
+    $("editor").scrollTop = 0;
+  },
+
+  closeEditor(message) {
+    app.ui.editor = null;
+    app.status.message = message || "";
+    go("modules");
+  },
+
+  saveModule(mid, work, draftKey) {
+    const d = JSON.parse(JSON.stringify(work.def));
+    const problems = [];
+    if (!String(d.name || "").trim()) problems.push("名称");
+    if ((d.template || "custom") === "custom") {
+      d.fields = (d.fields || []).filter((f) => String(f.label || "").trim());
+      if (!d.fields.length && (d.goal || {}).kind !== "once" && (d.goal || {}).kind !== "subtasks") problems.push("至少一个字段");
+      const g = d.goal || {};
+      if (g.kind === "total" && g.field && !d.fields.some((f) => f.key === g.field)) problems.push("累计的字段");
+      if (g.kind === "subtasks" && !(g.items || []).length) problems.push("子任务");
+    }
+    d.windows = (d.windows || []).filter((w) => C.parseHM(w.s) !== null && C.parseHM(w.e) !== null && w.s !== w.e);
+    for (const k of ["mid", "from", "rev"]) delete d[k];
+    const from = C.isIsoDate(work.from) && work.from >= today() ? work.from : today();
+    if (problems.length) { app.ui.editorMsg = `还需要：${problems.join("、")}。`; render(["editor"]); return; }
+    if (!put(newRecord("module", { mid, date: from, from, def: d }))) return;
+    app.v2.dropDraft(draftKey);
+    actions.closeEditor(from > today() ? `已保存，${from} 起生效。` : "已保存，今天起生效。");
+  },
+
+  moveModule(mid, delta) {
+    const { ids, hidden } = C.homeOrder(app.ix);
+    const i = ids.indexOf(mid);
+    const j = i + delta;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    put(newRecord("layout", { date: today(), order: ids, hidden: [...hidden] }));
+  },
+
+  toggleHidden(mid) {
+    const { ids, hidden } = C.homeOrder(app.ix);
+    if (hidden.has(mid)) hidden.delete(mid); else hidden.add(mid);
+    put(newRecord("layout", { date: today(), order: ids, hidden: [...hidden] }));
+  },
+
+  async askNotify() {
+    if (!("Notification" in window)) { say("这个浏览器不支持通知。"); return; }
+    const res = await Notification.requestPermission();
+    say(res === "granted" ? "已允许：应用开着（或在后台）时，到提醒时间会弹通知。" : "没有允许通知，提醒只显示在「今天」页。");
+  },
+
   saveSettings(form) {
     app.settings = { owner: form.owner, repo: form.repo, branch: form.branch, statePath: form.statePath };
     store.setItem(K.settings, JSON.stringify(app.settings));
@@ -251,6 +523,8 @@ const actions = {
     render();
     if (app.mode === "live") {
       refreshState().then(() => say("已保存，状态已读取。"), (e) => say(ERR[e instanceof SyncError ? e.kind : "http"] || ERR.http)).then(() => syncNow());
+    } else {
+      refreshState().then(render, render);
     }
   },
 
@@ -272,6 +546,7 @@ const actions = {
     store.removeItem(K.token);
     store.removeItem(K.state);
     store.removeItem(K.mottos);
+    app.v2.clearCache();
     app.mottos = null;
     setMode();
     app.status.message = "本机的 Token 和状态缓存已清除，待同步记录仍保留。记得去 GitHub 的 Token 设置里撤销它。";
@@ -310,7 +585,9 @@ function wire() {
   window.addEventListener("resize", viewportNote);
   window.addEventListener("online", () => { app.status.online = true; render(); syncNow(); });
   window.addEventListener("offline", () => { app.status.online = false; render(); });
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") syncNow(); });
+  // Back in the foreground: recompute the day (windows may have opened or closed meanwhile), then sync.
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { render(); syncNow(); } });
+  window.addEventListener("pageshow", () => render());
 }
 
 async function registerWorker() {
@@ -338,6 +615,7 @@ async function boot() {
   }
   try {
     if (!app.state || app.mode === "demo") await refreshState();
+    else refreshV2().then(() => render());
   } catch (e) {
     if (app.mode === "live" && !app.state) {
       // No cached state and the repo cannot be read. Never show sample cards or rules in live

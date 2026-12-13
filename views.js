@@ -1,13 +1,12 @@
-// Screens. Each function rebuilds one <section> from the state file and the local overlay.
+// Screens drawn from the state file: card recall, rules, the old board and settings. (Today, Calendar,
+// Stats and Modules are in pages.js and are computed on the device.)
+// Each function rebuilds one <section> from the state file and the local overlay.
 // Nothing here decides the light, the queue or the shield: those come from state.json.
 // Not shown anywhere: run-length counters, combined figures, late counts, period-over-period
 // deltas, outcomes. Misses are neutral outlines.
 import { h, tpl, fill, parseDay, cnDate } from "./dom.js";
-import { mottoBlock } from "./motto.js";
 
-const LIGHT = { green: "绿灯", yellow: "黄灯 · 今天接上", red: "红灯 · 重新开始" };
 const KIND = { done: "达标", rest: "计划休息", miss: "没做", away: "请假（生病或出行）" };
-const FLOOR_LABEL = { move: "日常活动", hard: "中高强度", bed: "昨晚按时睡觉", sick: "生病", travel: "出行" };
 const KEPT = { y: "做到了", n: "没做到", na: "不适用" };
 const WEEK = ["一", "二", "三", "四", "五", "六", "日"];
 
@@ -15,15 +14,6 @@ function mark(status, mode) {
   if (status === "pending") return h("span", { class: "mark wait" }, mode === "demo" ? "演示，不上传" : "等待同步");
   if (status === "sent") return h("span", { class: "mark sent" }, "已同步，待更新");
   return h("span", { class: "mark in" }, "已生效");
-}
-
-function lightChip(state) {
-  if (!state.floor.has_data && state.light === "green") return h("span", { class: "chip plain" }, "还没开始记录");
-  return h("span", { class: `chip ${state.light}` }, tpl(`i-light-${state.light}`), LIGHT[state.light]);
-}
-
-function floorText(e) {
-  return e.minutes !== "" && e.minutes !== null && e.minutes !== undefined ? `${FLOOR_LABEL[e.kind]} ${e.minutes} 分钟` : FLOOR_LABEL[e.kind];
 }
 
 function fold(key, icon, title, sub, shielded, ...body) {
@@ -34,78 +24,6 @@ function fold(key, icon, title, sub, shielded, ...body) {
       h("summary", {}, h("span", { class: "fold-ico" }, tpl(`i-${icon}`)),
         h("span", { class: "fold-txt" }, h("h2", {}, title), h("span", {}, sub)), tpl("i-chev")),
       h("div", { class: "fold-body" }, body)));
-}
-
-// ---------------------------------------------------------------- Today
-
-export function renderToday(root, ctx) {
-  const { state, overlay, mode, today, actions } = ctx;
-  const f = state.floor;
-  const kind = state.next.kind;
-  const isFloor = kind.startsWith("floor");
-  const moved = overlay.floor.filter((e) => e.kind === "move" || e.kind === "hard");
-
-  const hero = h("section", { class: "hero solo", "aria-labelledby": "next-h" },
-    h("div", { class: "hero-main" },
-      h("p", { class: "eyebrow" }, h("span", {}, `今天 · ${cnDate(today)}`), lightChip(state)),
-      h("h1", { id: "next-h" }, state.next.text),
-      h("p", { class: "hero-say" }, state.next.say),
-      isFloor && (f.link.mottos.length || f.link.reflection)
-        ? h("p", { class: "hero-link" }, "今天可以看看：",
-          [...f.link.mottos.map((n) => `提醒卡 ${n}`), f.link.reflection ? `回看 ${f.link.reflection}` : ""].filter(Boolean).join(" · "))
-        : null,
-      state.shield ? h("p", { class: "shield-note" }, tpl("i-shield"), h("span", {}, "减负模式：总览里的明细先收起来了，需要时再点开。")) : null));
-
-  let primary = null;
-  if (isFloor && !moved.length) {
-    primary = h("button", { type: "button", class: "btn primary big", data: { act: "floor-primary" },
-      on: { click: () => actions.log("floor", { kind: "move", minutes: f.need }) } }, `记 ${f.need} 分钟活动`);
-  } else if (isFloor) {
-    primary = h("p", { class: "note" }, `已记下：${moved.map(floorText).join("、")}。状态灯和日历等后台更新后会变。`);
-  } else if (kind === "recall") {
-    primary = h("button", { type: "button", class: "btn primary big", on: { click: () => actions.go("recall") } }, "复习今天的卡");
-  } else if (kind === "rule_gate") {
-    primary = h("button", { type: "button", class: "btn primary big", on: { click: () => actions.go("rules") } }, "看规则");
-  }
-
-  const minutes = [...new Set([f.need, 20, 30, 45, 60])].sort((a, b) => a - b);
-  const chip = (k, m) => h("button", { type: "button", class: "btn", data: { act: `floor-${k}-${m}` },
-    on: { click: () => actions.log("floor", { kind: k, minutes: m }) } }, h("b", { class: "num" }, String(m)), " ", h("small", {}, "分钟"));
-  const custom = h("input", { type: "number", inputmode: "numeric", min: "1", max: "600", class: "field", placeholder: "自定义分钟数",
-    "aria-label": "自定义分钟数", data: { draft: "minutes" } });
-  const logCustom = () => {
-    const n = Number.parseInt(custom.value, 10);
-    if (!(n > 0 && n <= 600)) { custom.focus(); return; }
-    actions.log("floor", { kind: "move", minutes: n }, "minutes");
-  };
-
-  const log = h("section", { class: "card pad", "aria-labelledby": "log-h" },
-    h("h2", { id: "log-h", class: "card-h" }, "记录锻炼"),
-    h("div", { class: "group" }, h("h3", {}, "日常活动"), h("div", { class: "chips" }, minutes.map((m) => chip("move", m))),
-      h("div", { class: "row" }, custom, h("button", { type: "button", class: "btn soft", on: { click: logCustom } }, "记下"))),
-    h("div", { class: "group" }, h("h3", {}, "中高强度"), h("div", { class: "chips" }, [30, 45, 60].map((m) => chip("hard", m)))),
-    h("div", { class: "group" }, h("h3", {}, "睡眠"),
-      h("button", { type: "button", class: "btn wide", data: { act: "floor-bed" }, on: { click: () => actions.log("floor", { kind: "bed", minutes: "" }) } }, "昨晚按时睡觉")),
-    h("details", { class: "more", data: { keep: "away" } }, h("summary", {}, "今天请假：生病或出行", tpl("i-chev")),
-      h("div", { class: "duo" },
-        h("button", { type: "button", class: "btn", data: { act: "floor-sick" }, on: { click: () => actions.log("floor", { kind: "sick", minutes: "" }) } }, "生病"),
-        h("button", { type: "button", class: "btn", data: { act: "floor-travel" }, on: { click: () => actions.log("floor", { kind: "travel", minutes: "" }) } }, "出行")),
-      h("p", { class: "muted" }, "记上后，今天不算没做，也不算隔天接上，状态灯不变。")));
-
-  const entries = [
-    ...f.logged_today.map((e) => ({ ...e, minutes: e.minutes === null ? "" : e.minutes, status: "in" })),
-    ...overlay.floor,
-  ];
-  const logged = entries.length ? h("section", { class: "card pad", "aria-labelledby": "done-h" },
-    h("h2", { id: "done-h", class: "card-h" }, "今天已记"),
-    h("ul", { class: "entries" }, entries.map((e) => h("li", {},
-      h("span", { class: "entry-t" }, floorText(e)), mark(e.status, mode),
-      e.status === "pending" ? h("button", { type: "button", class: "btn small", on: { click: () => actions.undo(e.id) } }, "撤销") : null)))) : null;
-
-  const stale = ctx.stale ? h("p", { class: "notice" }, tpl("i-shield"),
-    h("span", {}, `下面还是 ${state.today} 的状态，今天的数据等后台更新。照常记就行，不会丢。`)) : null;
-
-  fill(root, h("div", { class: "col" }, mottoBlock(ctx.mottos, today), stale, hero, primary, log, logged));
 }
 
 // ---------------------------------------------------------------- Recall
@@ -369,6 +287,10 @@ export function renderSettings(root, ctx) {
         h("button", { type: "button", class: "btn", data: { act: "sync-now" }, on: { click: () => actions.syncNow(true) } }, "立即同步"),
         h("button", { type: "button", class: "btn", data: { act: "clear-queue" }, on: { click: () => actions.clearQueue() } }, mode === "demo" ? "清空演示记录" : "清空待同步记录"))),
 
+    h("section", { class: "card pad", "aria-labelledby": "notify-h" }, h("h2", { id: "notify-h", class: "card-h" }, "提醒"),
+      h("p", { class: "muted" }, "每个模块的提醒时间在「模块」里设。到点后「今日」页会标出；允许通知后，应用开着或在后台时也会弹通知。没有服务器推送，应用被系统关掉后不会提醒。"),
+      h("button", { type: "button", class: "btn wide", data: { act: "notify" }, on: { click: () => actions.askNotify() } }, "允许提醒通知")),
+
     h("section", { class: "card pad", "aria-labelledby": "queue-h" }, h("h2", { id: "queue-h", class: "card-h" }, "导出与导入"),
       h("p", { class: "muted" }, "这里只导出还没同步的记录，不含 Token 和设置。"),
       box,
@@ -380,10 +302,11 @@ export function renderSettings(root, ctx) {
       h("ul", { class: "plain" },
         h("li", {}, "应用只连接 api.github.com，没有统计、广告或其他服务器。"),
         h("li", {}, "Token 只保存在本机浏览器里，仅通过请求头发送给 GitHub，不会出现在网址、提交记录或导出内容中。"),
-        h("li", {}, "每次记录只是在私有仓库的记录文件末尾追加一行，不会改动旧记录。"),
+        h("li", {}, "每次记录只是在私有仓库的记录文件末尾追加一行，不会改动旧记录。新版记录（模块、复盘、手记）写在 data/v2/ 下的 JSONL 文件里，一行一条，正文可以有逗号和换行。"),
+        h("li", {}, "今日排期、进度和统计都在本机根据记录计算；状态文件过期时照样能记。"),
         h("li", {}, "本机还会保存待同步记录、最近读取的状态和当前所在页面。清除 Token 时，缓存的状态也会一并清除。"),
         h("li", {}, "建议用 fine-grained token：只选这一个仓库，权限只开 Contents 读写。万一丢了手机，去 GitHub 的 Token 设置里撤销即可。"),
-        h("li", {}, "状态灯、待办和减负模式都由仓库后台定时计算，所以记完后要等下次后台更新才会变。"))),
+        h("li", {}, "旧版总览里的状态灯、卡片复习和减负模式仍由仓库后台定时计算，记完后要等下次后台更新才会变。"))),
 
     h("p", { class: "muted ver" }, `life-sci 应用 ${version} · 界面缓存 ${ctx.cacheVersion || "未安装"}`),
     h("p", { class: "muted ver", id: "vp-note" }, "")));
