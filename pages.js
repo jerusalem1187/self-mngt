@@ -4,6 +4,7 @@
 import { h, tpl, fill, cnDate, parseDay } from "./dom.js";
 import { mottoBlock } from "./motto.js";
 import { pledgeStrip } from "./views.js";
+import { briefTodo, newTodoButton, todoCard, todoJournal, todoStats } from "./todo-ui.js";
 import * as C from "./core.js";
 
 const WEEK = ["一", "二", "三", "四", "五", "六", "日"];
@@ -142,6 +143,10 @@ function summarize(def, v, level) {
   return out.join(" · ") || "（空）";
 }
 
+function currentWindow(task) {
+  return task.windows.find((w) => w.state === "now" && !(task.ev.each && w.progress.met));
+}
+
 function exerciseBody(task, ctx) {
   const { actions, store } = ctx;
   const { date, ev } = task;
@@ -150,8 +155,8 @@ function exerciseBody(task, ctx) {
     h("select", { class: "field", data: { exopt: key }, on: { change: (e) => actions.saveDraft(`ex-opts|${date}`, { ...(store.draft(`ex-opts|${date}`) || {}), [key]: e.target.value }) } },
       h("option", { value: "" }, "（不填）"), options.map((o) => h("option", { value: o, selected: opt[key] === o }, o))));
   const note = h("input", { class: "field", placeholder: "备注（可不填）", value: opt.note || "", "aria-label": "备注",
-    on: { input: (e) => actions.saveDraft(`ex-opts|${date}`, { ...(store.draft(`ex-opts|${date}`) || {}), note: e.target.value }) } });
-  const add = (m) => actions.addExercise(date, Number(m));
+    on: { input: (e) => actions.saveDraft(`ex-opts|${date}`, { ...(store.draft(`ex-opts|${date}`) || {}), note: e.target.value }, false) } });
+  const add = (m) => actions.addExercise(date, Number(m), ev.each ? currentWindow(task)?.idx : undefined);
   const custom = h("input", { type: "number", inputmode: "numeric", min: "1", max: "600", class: "field", placeholder: "手填分钟数", "aria-label": "手填分钟数" });
   const entries = ev.entries;
   const legacy = ctx.ix.legacy.filter((r) => r.date === date);
@@ -165,12 +170,12 @@ function exerciseBody(task, ctx) {
       if (!(n > 0 && n <= 600)) { custom.focus(); return; }
       add(n);
     } } }, "记下")),
-    h("details", { class: "more", data: { keep: "ex-opts" } }, h("summary", {}, "项目、强度、备注（用于下一笔）", tpl("i-chev")),
+    h("details", { class: "more", data: { keep: "ex-opts" } }, h("summary", {}, "项目与备注", tpl("i-chev")),
       pick("item", "项目", C.EXERCISE_FIELDS[1].options), pick("intensity", "强度", C.EXERCISE_FIELDS[2].options), note),
     entries.length || legacy.length ? h("ul", { class: "entries" },
       legacy.map((r) => h("li", {}, h("span", { class: "entry-t" }, `旧版记录：${{ move: "日常活动", hard: "中高强度", sick: "生病", travel: "出行", bed: "按时睡觉" }[r.kind] || r.kind}${r.minutes ? ` ${r.minutes} 分钟` : ""}`))),
       entries.map((e) => entryLine(ctx, task.def, date, e, ctx))) : null,
-    h("details", { class: "more", data: { keep: "ex-exc" } }, h("summary", {}, "今天例外：计划休息、生病、出差、调整目标", tpl("i-chev")),
+    h("details", { class: "more", data: { keep: "ex-exc" } }, h("summary", {}, "休息与调整", tpl("i-chev")),
       h("div", { class: "trio" }, ["rest", "sick", "travel"].map((k) => h("button", { type: "button", class: "btn", data: { act: `exc-${k}` },
         on: { click: () => actions.addException("exercise", date, k) } }, C.EXC[k]))),
       targetAdjust(ctx, "exercise", date),
@@ -192,7 +197,7 @@ function customBody(task, ctx) {
   const { def, date, ev, windows } = task;
   const g = def.goal || {};
   const f = (def.fields || []).find((x) => x.key === g.field);
-  const current = (windows || []).find((w) => w.state === "now" && !(ev.each && w.progress.met));
+  const current = currentWindow(task);
   const win = current && !current.allDay ? current.idx : (ev.each ? ((windows || []).find((w) => !w.progress.met) || {}).idx : undefined);
   const quick = [];
   const requiredOthers = (def.fields || []).filter((x) => x.required && (!f || x.key !== f.key));
@@ -211,17 +216,24 @@ function customBody(task, ctx) {
   ];
 }
 
-function marketBody(task, ctx) {
-  const { actions, store, ix } = ctx;
+function reviewButton(task, ctx, brief = false) {
   const { def, date, ev } = task;
-  const q = C.questionsFor(ix, date, def.mid);
-  const hasDraft = Boolean(store.draft(`form|${def.mid}|${date}|`));
-  const done = ev.entries.length;
+  const win = ev.each ? currentWindow(task)?.idx : undefined;
+  const editId = Number.isInteger(win) ? ev.marked.filter(({ c }) => c.win === win).at(-1)?.e.id : ev.entries.at(-1)?.id;
+  const draft = ctx.store.draft(`form|${def.mid}|${date}|`);
+  const label = editId ? (brief ? "修改复盘" : "修改今天的复盘")
+    : draft ? (brief ? "继续写" : "继续写复盘（有草稿）") : "写复盘";
+  return h("button", { type: "button", class: brief ? "brief-action" : `btn ${editId ? "" : "primary"} wide`,
+    data: { act: `form-${def.mid}` }, on: { click: () => ctx.actions.openForm(def.mid, date, { editId, win }) } }, label);
+}
+
+function marketBody(task, ctx) {
+  const { def, date, ev } = task;
+  const q = C.questionsFor(ctx.ix, date, def.mid);
   return [
     q.due.length ? h("p", { class: "task-why" }, `上个交易日留下 ${q.due.length} 个待验证问题，写复盘时先核对。`) : null,
-    h("button", { type: "button", class: `btn ${done ? "" : "primary"} wide`, data: { act: `form-${def.mid}` }, on: { click: () => actions.openForm(def.mid, date, done ? { editId: ev.entries[ev.entries.length - 1].id } : {}) } },
-      done ? "修改今天的复盘" : hasDraft ? "继续写复盘（有草稿）" : "写复盘"),
-    done ? h("ul", { class: "entries" }, ev.entries.map((e) => entryLine(ctx, def, date, e, ctx, true))) : null,
+    reviewButton(task, ctx),
+    ev.entries.length ? h("ul", { class: "entries" }, ev.entries.map((e) => entryLine(ctx, def, date, e, ctx, true))) : null,
   ];
 }
 
@@ -236,19 +248,79 @@ function taskCard(task, ctx) {
     h("span", { class: "num" }, progText(p)), p && p.target > 1 ? bar(p.value, p.target) : null,
     task.week ? h("span", { class: "muted" }, task.week.kind === "days" ? ` 本周 ${task.week.value} / ${task.week.target} 天` : ` 本周 ${fmtNum(task.week.value)} / ${task.week.target}`) : null);
   let body;
-  if (def.template === "exercise") body = exerciseBody(task, ctx);
+  if (task.section === "off") body = h("p", { class: "muted" }, ev.holiday ? "今天休市" : ev.plan === "paused" ? "已暂停" : "今天没有安排");
+  else if (def.template === "exercise") body = exerciseBody(task, ctx);
   else if (def.template === "market") body = marketBody(task, ctx);
   else body = customBody(task, ctx);
   return h("section", { class: `card pad task sec-${task.section}`, data: { mid: task.mid, section: task.section } },
-    head, windowLine(task), prog, body);
+    head, windowLine(task), task.section === "off" ? null : prog, body);
+}
+
+function briefTask(task, ctx) {
+  const { mid, def, section, ev, date } = task;
+  const open = () => ctx.actions.showToday(mid);
+  const icon = { exercise: "i-floor", market: "i-market" }[def.template] || "i-rules";
+  const current = ev.each ? currentWindow(task) : null;
+  const progress = current?.progress || ev.progress;
+  const name = h("button", { type: "button", class: "brief-name", data: { act: "open-" + mid }, on: { click: open } },
+    tpl(icon), h("span", {}, def.name),
+    mid === "exercise" && section === "now" && progress.value > 0
+      ? h("small", {}, `已记 ${progress.value} 分钟`) : null);
+  let action;
+  if (section === "now" && mid === "exercise") {
+    const minutes = Math.min(10, progress.target - progress.value);
+    action = h("button", { type: "button", class: "brief-action", data: { act: "quick-exercise" },
+      on: { click: () => ctx.actions.addExercise(date, minutes, current?.idx) } }, `＋${minutes} 分钟`);
+  } else if (section === "now" && mid === "market") {
+    action = reviewButton(task, ctx, true);
+  } else {
+    let text = "去记录";
+    if (section === "later") {
+      const starts = task.windows.filter((w) => w.state === "later" && !(ev.each && w.progress.met)).map((w) => w.s);
+      text = C.fmtHM(Math.min(...starts)) + " 开始";
+    } else if (section === "past") text = "已过时段";
+    else if (section === "done") text = ev.status === "exempt" ? "已豁免" : mid === "exercise" ? "已达标" : "已完成";
+    action = h("button", { type: "button", class: section === "now" ? "brief-action" : "brief-state", on: { click: open } }, text);
+  }
+  return h("li", { class: "brief-row", data: { mid, section } }, name, action);
+}
+
+function briefHome(tasks, ctx) {
+  const { actions, today } = ctx;
+  const todo = tasks.some((t) => t.mid === "todo" && t.def.status === "active") ? briefTodo(ctx) : null;
+  // Reserve one row for a single to-do. Fill the rest in the user's module order.
+  const rows = tasks.filter((t) => t.section !== "link" && t.section !== "off")
+    .slice(0, todo ? 2 : 3).map((t) => briefTask(t, ctx));
+  if (todo) rows.push(todo.row);
+  return h("div", { class: "brief" },
+    h("header", { class: "brief-head" }, h("time", { datetime: today }, cnDate(today)), todo && newTodoButton(ctx)),
+    h("h1", {}, "今天"),
+    rows.length ? h("ul", { class: "brief-list" }, rows) : h("p", { class: "muted" }, "今天没有打卡安排。"),
+    h("div", { class: "brief-links" },
+      todo && h("button", { type: "button", data: { act: "all-todos" }, on: { click: () => actions.go("todos") } },
+        `全部待办 · ${todo.count} 项未完`, tpl("i-chev")),
+      h("button", { type: "button", data: { act: "show-all" }, on: { click: () => actions.showToday("all") } },
+        "全部安排", tpl("i-chev"))));
 }
 
 export function renderToday(root, ctx) {
   const { ix, now, mode, actions, ui } = ctx;
   const tasks = C.todayTasks(ix, now);
+  const back = h("button", { type: "button", class: "brief-back", on: { click: () => actions.showToday() } }, tpl("i-chev"), "今日");
+  if (ui.home !== "all") {
+    const detail = tasks.find((t) => t.mid === ui.home && t.section !== "link");
+    if (!detail) return fill(root, briefHome(tasks, ctx));
+    fill(root, h("div", { class: "col" }, back, taskCard(detail, ctx)));
+    sizeBars(root);
+    return;
+  }
   const groups = { now: [], later: [], past: [], done: [], off: [] };
   let motto = null;
   for (const t of tasks) {
+    if (t.def.template === "todo") {
+      if (t.def.status === "active") groups.now.push(todoCard(ctx, t.def));
+      continue;
+    }
     if (t.def.template === "motto") { if (t.def.status === "active") motto = mottoBlock(ctx.mottos, ctx.today); continue; }
     if (t.section === "link") {
       if (t.def.status !== "active") continue;
@@ -262,10 +334,10 @@ export function renderToday(root, ctx) {
   const reminders = tasks.filter((t) => t.remindDue);
   const fold = (key, list) => (list.length ? h("details", { class: "more today-fold", data: { keep: `today-${key}` } },
     h("summary", {}, `${SEC[key]}（${list.length}）`, tpl("i-chev")), h("div", { class: "stack" }, list)) : null);
-  fill(root, h("div", { class: "col" },
-    motto,
+  fill(root, h("div", { class: "col" }, back,
     h("header", { class: "screen-h" }, h("h1", {}, `今天 · ${cnDate(ctx.today)}`),
-      h("p", { class: "muted" }, `${C.fmtHM(p.min)} · 现在可做 ${groups.now.length} 项 · 稍后 ${groups.later.length} 项 · 已完成 ${groups.done.length} 项`)),
+      h("p", { class: "muted" }, `${C.fmtHM(p.min)}　·　当前 ${groups.now.length}　·　稍后 ${groups.later.length}　·　已完成 ${groups.done.length}`)),
+    motto,
     mode === "demo" && ui.demoNow ? h("p", { class: "notice" }, tpl("i-shield"), h("span", {}, `演示时间：${p.date} ${C.fmtHM(p.min)}`)) : null,
     reminders.length ? h("p", { class: "notice" }, tpl("i-shield"), h("span", {}, `提醒：${reminders.map((t) => t.def.name).join("、")} 到时间了。`)) : null,
     groups.now.length ? h("div", { class: "stack" }, groups.now) : h("p", { class: "empty" }, "现在这个时段没有要做的事。"),
@@ -273,13 +345,13 @@ export function renderToday(root, ctx) {
     // Pledges still come from the state file (PR 2). They sit under the V2 list, not inside it.
     pledgeStrip(ctx),
     h("p", { class: "muted foot" }, "首页只显示没隐藏的模块；排期和进度在本机计算，离线也能记。"),
-    h("button", { type: "button", class: "btn wide", on: { click: () => actions.go("calendar") } }, "看今天的手记")));
+    h("button", { type: "button", class: "btn wide", on: { click: () => { actions.pickDate(ctx.today); actions.go("calendar"); } } }, "看今天的手记")));
   sizeBars(root);
 }
 
 // ---------------------------------------------------------------- Calendar and the daily journal
 
-function monthCells(ix, month, today, selected, actions) {
+function monthCells(ix, month, today, selected, actions, todoDates) {
   const first = C.monthStart(month);
   const last = C.monthEnd(month);
   const pad = (C.weekday(first) + 6) % 7;
@@ -289,8 +361,8 @@ function monthCells(ix, month, today, selected, actions) {
   for (const d of C.eachDay(first, last)) {
     const mark = C.dayMark(ix, d, today, cache);
     const label = { done: "都完成了", part: "完成一部分", miss: "有漏记", open: "进行中", free: "没有安排", some: "有记录", future: "还没到" }[mark];
-    cells.push(h("button", { type: "button", class: `cell jc-${mark}${d === selected ? " sel" : ""}${d === today ? " is-today" : ""}`,
-      "aria-label": `${cnDate(d)}：${label}`, "aria-pressed": d === selected ? "true" : "false", data: { date: d },
+    cells.push(h("button", { type: "button", class: `cell jc-${mark}${d === selected ? " sel" : ""}${d === today ? " is-today" : ""}${todoDates.has(d) ? " has-todo" : ""}`,
+      "aria-label": `${cnDate(d)}：${label}${todoDates.has(d) ? "，有待办记录" : ""}`, "aria-pressed": d === selected ? "true" : "false", data: { date: d },
       on: { click: () => actions.pickDate(d) } }, h("b", { class: "num" }, String(parseDay(d).d))));
   }
   return cells;
@@ -387,6 +459,8 @@ export function renderCalendar(root, ctx) {
   const selected = ui.calDate || today;
   const month = ui.calMonth || selected;
   const j = C.journal(ix, selected, today);
+  const todoDates = new Set(ctx.todos.map((x) => x.done || x.due).filter(Boolean));
+  const todos = todoJournal(ctx, selected);
   const draftKey = `summary|${selected}`;
   const draft = store.draft(draftKey);
   const summaryBox = h("textarea", { class: "field area", rows: "4", id: "summary-box", "aria-label": "日末总结", placeholder: "日末总结（可不写）",
@@ -395,7 +469,7 @@ export function renderCalendar(root, ctx) {
   const nextM = C.addDays(C.monthEnd(month), 1);
   const [y, m] = month.split("-").map(Number);
   fill(root, h("div", { class: "col" },
-    h("header", { class: "screen-h" }, h("h1", {}, "日历"), h("p", { class: "muted" }, "点一天，看当天的手记；能回看、修改，按规则补记。")),
+    h("header", { class: "screen-h" }, h("h1", {}, "日历"), h("p", { class: "muted" }, "选择日期，查看或补记当天的手记。")),
     h("section", { class: "card pad", "aria-label": "月历" },
       h("div", { class: "row monthnav" },
         h("button", { type: "button", class: "btn small", "aria-label": "上个月", on: { click: () => actions.setUi({ calMonth: prevM }) } }, "‹"),
@@ -403,11 +477,13 @@ export function renderCalendar(root, ctx) {
         h("button", { type: "button", class: "btn small", "aria-label": "下个月", on: { click: () => actions.setUi({ calMonth: nextM }) } }, "›"),
         h("button", { type: "button", class: "btn small", on: { click: () => actions.setUi({ calMonth: today, calDate: today }) } }, "今天")),
       h("div", { class: "cal jcal" }, h("div", { class: "cal-head", "aria-hidden": "true" }, WEEK.map((w) => h("span", {}, w))),
-        h("div", { class: "cal-cells" }, monthCells(ix, month, today, selected, actions))),
-      h("ul", { class: "legend" }, [["done", "都完成"], ["part", "部分"], ["miss", "有漏记"], ["free", "无安排"]].map(([k, t]) => h("li", {}, h("span", { class: `cell jc-${k}` }), t)))),
+        h("div", { class: "cal-cells" }, monthCells(ix, month, today, selected, actions, todoDates))),
+      h("ul", { class: "legend" }, [["done", "都完成"], ["part", "部分"], ["miss", "有漏记"], ["free", "无安排"]].map(([k, t]) => h("li", {}, h("span", { class: `cell jc-${k}` }), t)),
+        todoDates.size ? h("li", {}, "• 待办") : null)),
     h("header", { class: "screen-h" }, h("h2", { id: "journal-h" }, `每日手记 · ${cnDate(selected)}`),
       selected > today ? h("p", { class: "muted" }, "这一天还没到。") : null),
-    j.modules.length ? j.modules.map((it) => moduleJournal(it, ctx, selected)) : h("p", { class: "empty" }, "这一天没有安排，也没有记录。"),
+    todos,
+    j.modules.length ? j.modules.map((it) => moduleJournal(it, ctx, selected)) : !todos && !j.summary ? h("p", { class: "empty" }, "这一天没有安排，也没有记录。") : null,
     selected <= today ? dayExceptions(ctx, selected, j) : null,
     selected <= today ? h("section", { class: "card pad", "aria-labelledby": "sum-h" }, h("h3", { id: "sum-h" }, "日末总结"),
       summaryBox,
@@ -455,6 +531,7 @@ export function renderStats(root, ctx) {
   const cards = [];
   for (const mid of C.homeOrder(ix).ids) {
     const def = C.latestDef(ix, mid);
+    if (def?.template === "todo") { cards.push(todoStats(ctx, def, from, to)); continue; }
     if (!def || !C.TRACKED.has(def.template || "custom")) continue;
     const created = C.createdOn(ix, mid);
     if (created && created > to) continue;
@@ -472,7 +549,7 @@ export function renderStats(root, ctx) {
       h("div", { class: "strip", "aria-hidden": "true" }, s.days.map((d) => h("span", { class: `cell st-${d.status}`, title: `${d.date} ${C.LABEL[d.status] || ""}` })))));
   }
   fill(root, h("div", { class: "col" },
-    h("header", { class: "screen-h" }, h("h1", {}, "统计"), h("p", { class: "muted" }, "按时、超时、补记、漏记、豁免分开数。休市、例外和暂停的日子不计入应完成。")),
+    h("header", { class: "screen-h" }, h("h1", {}, "统计"), h("p", { class: "muted" }, "应完成次数已排除休市、例外和暂停日。")),
     h("div", { class: "row monthnav" },
       h("button", { type: "button", class: `btn small${span === "week" ? " primary" : ""}`, "aria-pressed": String(span === "week"), on: { click: () => actions.setUi({ statsSpan: "week" }) } }, "周"),
       h("button", { type: "button", class: `btn small${span === "month" ? " primary" : ""}`, "aria-pressed": String(span === "month"), on: { click: () => actions.setUi({ statsSpan: "month" }) } }, "月"),
@@ -493,20 +570,22 @@ export function renderModules(root, ctx) {
   const row = (mid, i, list) => {
     const def = C.latestDef(ix, mid);
     const status = def.status === "paused" ? "暂停中" : def.status === "archived" ? "已归档" : hidden.has(mid) ? "首页隐藏" : "进行中";
-    const sub = C.TRACKED.has(def.template || "custom") ? `${scheduleText(def)} · ${windowsText(def)} · ${goalText(def)}` : "原有功能，可在这里停用或隐藏";
+    const sub = def.template === "todo" ? "一次性任务，可设截止时间" :
+      C.TRACKED.has(def.template || "custom") ? `${scheduleText(def)} · ${windowsText(def)} · ${goalText(def)}` : "原有功能，可在这里停用或隐藏";
     return h("li", { class: "modrow", data: { mid } },
       h("div", { class: "modrow-t" }, h("b", {}, `${def.icon || ""} ${def.name}`), h("span", { class: "muted small" }, `${status} · ${sub}`),
         def.from > today ? h("span", { class: "muted small" }, `新设置 ${def.from} 起生效`) : null),
       h("div", { class: "modrow-b" },
+        def.template === "todo" ? h("button", { type: "button", class: "btn small primary", on: { click: () => actions.go("todos") } }, "清单") : null,
         list ? h("button", { type: "button", class: "btn small", "aria-label": `${def.name} 上移`, disabled: i === 0, on: { click: () => actions.moveModule(mid, -1) } }, "↑") : null,
         list ? h("button", { type: "button", class: "btn small", "aria-label": `${def.name} 下移`, disabled: i === list.length - 1, on: { click: () => actions.moveModule(mid, 1) } }, "↓") : null,
         h("button", { type: "button", class: "btn small", data: { act: `hide-${mid}` }, on: { click: () => actions.toggleHidden(mid) } }, hidden.has(mid) ? "显示" : "隐藏"),
         h("button", { type: "button", class: "btn small", data: { act: `edit-${mid}` }, on: { click: () => actions.openEditor(mid) } }, "编辑")));
   };
   fill(root, h("div", { class: "col" },
-    h("header", { class: "screen-h" }, h("h1", {}, "模块"), h("p", { class: "muted" }, "隐藏只影响首页；暂停后不再排期；归档保留全部历史。")),
-    h("section", { class: "card pad" }, h("ul", { class: "modlist" }, live.map((mid, i) => row(mid, i, live)))),
+    h("header", { class: "screen-h" }, h("h1", {}, "模块"), h("p", { class: "muted" }, "可调整首页顺序。暂停会停止排期，归档保留历史。")),
     h("button", { type: "button", class: "btn primary wide", data: { act: "new-module" }, on: { click: () => actions.openEditor(null) } }, "新建模块"),
+    h("section", { class: "card pad" }, h("ul", { class: "modlist" }, live.map((mid, i) => row(mid, i, live)))),
     archived.length ? h("details", { class: "more card pad", data: { keep: "mod-archived" } }, h("summary", {}, `已归档（${archived.length}）`, tpl("i-chev")),
       h("ul", { class: "modlist" }, archived.map((mid, i) => row(mid, i, null)))) : null));
 }
@@ -558,14 +637,14 @@ export function renderForm(root, ctx) {
   const work = saved ? { ...saved } : {
     values: editing ? JSON.parse(JSON.stringify(editing.values || {})) : {},
     level: editing ? editing.level : def.level || "std",
-    at: editing ? toLocalInput(editing.at) : (f.date === C.logicalDate(now, ix.cutoff) || f.date === today ? toLocalInput(now) : `${f.date}T${C.fmtHM((C.windowsOn(def, f.date, ix.cutoff)[0] || { s: 720 }).s)}`),
+    at: editing ? toLocalInput(editing.at) : (f.date === C.belongDate(ix, f.mid, now) ? toLocalInput(now) : `${f.date}T${C.fmtHM(C.windowsOn(def, f.date, ix.cutoff)[0].s)}`),
     win: editing ? editing.win : f.win,
   };
   if (!work.values) work.values = {};
   const persist = () => actions.saveDraft(key, work, false);
   const set = (k) => (v) => { work.values[k] = v; persist(); };
   const kids = [];
-  const backfill = f.date < today;
+  const backfill = f.date < C.belongDate(ix, f.mid, now);
   kids.push(h("header", { class: "screen-h" }, h("h1", {}, `${def.icon || ""} ${def.name}`),
     h("p", { class: "muted" }, `${cnDate(f.date)}${backfill ? " · 补记" : ""}${editing ? " · 修改（保留原始填写时间）" : ""}${saved ? " · 已从草稿恢复" : ""}`)));
   const atBox = h("input", { type: "datetime-local", class: "field", id: "f-at", value: work.at, on: { input: (e) => { work.at = e.target.value; persist(); } } });
@@ -601,6 +680,8 @@ export function renderForm(root, ctx) {
       h("input", { type: "radio", name: "f-level", value: k, checked: work.level === k, on: { change: () => { work.level = k; persist(); actions.rerender("form"); } } }), h("span", {}, t))));
     const fields = C.fieldsFor(def, work.level).filter((x) => x.key !== "pnl");
     const qs = Array.isArray(work.values.questions) ? work.values.questions : [];
+    // Keep the original identities across edits and deletions, including older questions without a qid.
+    if (editing && !saved) qs.forEach((q, i) => { q.qid ||= `${editing.id}:${i}`; });
     const nextDay = C.nextTradingDay(ix, f.date);
     kids.push(h("section", { class: "card pad" }, h("h2", { class: "card-h" }, "今天的复盘"), levelSel,
       fields.map((x) => fieldInput(x, work.values[x.key], set(x.key), "f")),
@@ -700,7 +781,7 @@ export function renderEditor(root, ctx) {
         let k = 1; while (taken.has(`f${k}`)) k += 1;
         d.fields.push({ key: `f${k}`, label: "", type: "text" }); redraw();
       } } }, "加一个字段"),
-      h("p", { class: "muted small" }, "已有记录里的旧字段不会被删掉，回看时照样显示。")) : h("p", { class: "muted small" }, tpl0 === "exercise" ? "锻炼的字段固定：时长、项目、强度、备注。" : tpl0 === "market" ? "复盘字段按「极简 / 标准 / 深度」三档固定。" : "这是原有功能，只能启用、暂停或隐藏。")));
+      h("p", { class: "muted small" }, "已有记录里的旧字段不会被删掉，回看时照样显示。")) : h("p", { class: "muted small" }, tpl0 === "exercise" ? "锻炼的字段固定：时长、项目、强度、备注。" : tpl0 === "market" ? "复盘字段按「极简 / 标准 / 深度」三档固定。" : tpl0 === "todo" ? "每项待办可单独设截止时间。暂停或归档会收起首页入口，清单与记录仍可查看。" : "这是原有功能，只能启用、暂停或隐藏。")));
 
   if (tracked) {
     const s = d.schedule;

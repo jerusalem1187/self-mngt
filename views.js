@@ -403,6 +403,12 @@ export function renderSettings(root, ctx) {
     h("header", { class: "screen-h" }, h("h1", {}, "设置"),
       h("p", { class: "muted" }, mode === "demo" ? "当前是演示模式：还没填 Token，记录不会上传。" : "已填好 Token：记录会同步到你的私有仓库。")),
 
+    h("section", { class: "card pad" },
+      h("label", { class: "form-row" }, h("span", {}, "终端配色"),
+        h("select", { class: "field", id: "set-tone", on: { change: (e) => actions.setTone(e.target.value) } },
+          h("option", { value: "dark", selected: ctx.tone === "dark" }, "深色 · 黑底"),
+          h("option", { value: "light", selected: ctx.tone === "light" }, "浅色 · 纸色")))),
+
     h("section", { class: "card pad", "aria-labelledby": "repo-h" }, h("h2", { id: "repo-h", class: "card-h" }, "私有仓库"),
       field("set-owner", "仓库所有者", settings.owner, { data: { draft: "set-owner" }, placeholder: "你的 GitHub 用户名" }),
       field("set-repo", "仓库名", settings.repo, { data: { draft: "set-repo" }, placeholder: "life-sci" }),

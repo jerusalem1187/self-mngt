@@ -126,6 +126,85 @@ test("锻炼: legacy data/floor rows still count and still show", () => {
   assert.equal(C.evalExercise(ix, "2026-10-12", "2026-10-14").status, "ontime");
 });
 
+test("锻炼: new floor settings only affect their effective dates and old ledger totals remain consistent", () => {
+  const d = (i) => C.addDays("2026-12-14", i);
+  const ex = C.BUILTIN.find((b) => b.mid === "exercise");
+  const records = [
+    entry("exercise", d(0), ts(d(0), "09:00"), { minutes: 20 }),
+    mod("exercise", d(1), { ...ex, floor: { min: 30, ret: 15, restart: 8, weeklyHard: 3 } }),
+  ];
+  const legacy = [{ date: d(1), kind: "move", minutes: "", id: id() }];
+  const before = C.buildIndex(records, legacy);
+  const ix = C.buildIndex([...records, mod("exercise", d(7), { ...ex, floor: { min: 40, ret: 25, restart: 12, weeklyHard: 1 } })], legacy);
+  assert.deepEqual(C.moduleStats(ix, "exercise", d(0), d(6), d(7)), C.moduleStats(before, "exercise", d(0), d(6), d(7)));
+  const s = C.exerciseSeries(ix, d(7));
+  assert.deepEqual([0, 1, 2, 3, 4, 7].map((i) => s.get(d(i)).need), [20, 30, 30, 15, 8, 12]);
+  const old = C.journal(ix, d(1), d(7)).modules.find((item) => item.mid === "exercise").ev;
+  assert.deepEqual([old.progress.value, old.floor.minutes, old.floor.need, old.status], [30, 30, 30, "ontime"]);
+  const stats = C.moduleStats(ix, "exercise", d(0), d(6), d(7));
+  assert.deepEqual([stats.expected, stats.ontime, stats.missed, stats.total], [7, 2, 5, 50]);
+});
+
+test("锻炼: old minutes plus a later backfill retain the backfill label", () => {
+  const d = "2026-12-14";
+  const next = C.addDays(d, 1);
+  const ix = C.buildIndex([entry("exercise", d, ts(d, "09:00"), { minutes: 10 }, { rec: ts(next, "12:00") })],
+    [{ date: d, kind: "move", minutes: "10", id: id() }]);
+  const stats = C.moduleStats(ix, "exercise", d, d, next);
+  assert.deepEqual([stats.total, stats.ontime, stats.backfill, stats.missed], [20, 0, 1, 0]);
+});
+
+test("锻炼: missing a required window affects the next target", () => {
+  const d = "2026-12-14";
+  const next = C.addDays(d, 1);
+  const ex = C.BUILTIN.find((b) => b.mid === "exercise");
+  const ix = C.buildIndex([mod("exercise", d, { ...ex, windows: READING.windows, windowMode: "each" }),
+    entry("exercise", d, ts(d, "07:30"), { minutes: 40 })]);
+  assert.equal(C.evalExercise(ix, d, next).status, "missed");
+  assert.equal(C.evalExercise(ix, next, next).floor.need, 10);
+});
+
+test("锻炼: weekdays, pauses and exceptions freeze the missed-day count", () => {
+  const d = (i) => C.addDays("2026-12-10", i);   // Thursday
+  const weekdays = { ...C.BUILTIN.find((b) => b.mid === "exercise"), schedule: { kind: "weekdays", days: [1, 2, 3, 4, 5] } };
+  const ix = C.buildIndex([
+    mod("exercise", d(0), weekdays),
+    entry("exercise", d(0), ts(d(0), "09:00"), { minutes: 20 }),
+    // Miss Friday, no schedule on the weekend, pause Monday, rest Tuesday.
+    mod("exercise", d(4), { ...weekdays, status: "paused" }),
+    mod("exercise", d(5), weekdays),
+    exc("exercise", d(5), "rest"),
+    entry("exercise", d(6), ts(d(6), "17:00"), { minutes: 10 }),
+    exc("*", d(7), "leave"),
+    mod("exercise", d(8), { ...weekdays, status: "archived" }),
+  ]);
+  const s = C.exerciseSeries(ix, d(9));
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map((i) => s.get(d(i)).kind),
+    ["miss", "none", "none", "paused", "exempt", "done", "exempt", "none"]);
+  assert.equal(s.get(d(6)).need, 10);
+  assert.equal(s.get(d(8)).need, 20);
+  const stats = C.moduleStats(ix, "exercise", d(0), d(8), d(9));
+  assert.deepEqual([stats.expected, stats.ontime, stats.missed, stats.exempt, stats.total], [3, 2, 1, 2, 30]);
+});
+
+test("锻炼: a scheduled day before the first workout counts, optional days do not", () => {
+  const d = (i) => C.addDays("2026-12-14", i);
+  const ex = C.BUILTIN.find((b) => b.mid === "exercise");
+  const due = C.buildIndex([mod("exercise", d(0), ex)]);
+  assert.equal(C.evalExercise(due, d(1), d(1)).floor.need, 10);
+  const flexible = C.buildIndex([mod("exercise", d(0), { ...ex, schedule: { kind: "weekly_n", n: 3 } })]);
+  assert.equal(C.evalExercise(flexible, d(4), d(4)).floor.need, 20);
+  const rest = C.buildIndex([
+    mod("exercise", d(0), { ...ex, floor: { ...ex.floor, weeklyHard: 1 } }),
+    entry("exercise", d(0), ts(d(0), "07:00"), { minutes: 20, intensity: "高" }),
+    mod("exercise", d(2), ex),
+  ]);
+  assert.equal(C.evalExercise(rest, d(1), d(2)).autoRest, true);
+  assert.equal(C.evalExercise(rest, d(2), d(2)).status, "pending");
+  const stats = C.moduleStats(rest, "exercise", d(0), d(2), d(2));
+  assert.deepEqual([stats.expected, stats.exempt, stats.pending], [2, 1, 1]);
+});
+
 // ---------------------------------------------------------------- scenario 3: market review across midnight
 
 function marketIx(extra = []) {
@@ -218,6 +297,24 @@ test("超时: free counts, flex counts and marks it late, strict does not count"
   assert.equal(C.evalDay(modeIx("strict", ...late), "m", d, "2026-12-15").status, "missed");
   // In the window: on time in every mode.
   for (const m of ["free", "flex", "strict"]) assert.equal(C.evalDay(modeIx(m, ts(d, "07:30"), ts(d, "07:31")), "m", d, d).status, "ontime");
+});
+
+test("分钟边界：凌晨时段按实际开窗日计，最后一分钟仍有效，超时补录按原有规则版本判定", () => {
+  const d = "2026-12-14";
+  const def = { ...READING, strict: "strict", windows: [{ s: "01:00", e: "02:00" }] };
+  const ix = C.buildIndex([mod("early", d, def)], [], { today: "2026-12-13" });
+  const at = d + "T02:00:59+08:00";
+  const rec = ts(d, "02:01");
+  assert.equal(C.belongDate(ix, "early", at), d);
+  assert.equal(C.todayTasks(ix, at).find(t => t.mid === "early").section, "now");
+  assert.equal(C.todayTasks(ix, rec).find(t => t.mid === "early").section, "past");
+  assert.equal(C.classify(def, d, { at, rec: at, graceMin: 0 }).label, "ontime");
+  assert.equal(C.classify(def, d, { at, rec, graceMin: 0 }).counts, false);
+  assert.equal(C.classify({ ...def, strict: "flex" }, d, { at, rec, graceMin: 0 }).label, "backfill");
+  assert.equal(C.classify(def, d, { at, rec }).label, "ontime", "older V2 entries keep their grace period");
+  assert.equal(C.classify({ ...def, windows: [] }, d, {
+    at: ts(d, "22:00"), rec: ts("2026-12-15", "04:00"), graceMin: 0,
+  }).label, "backfill");
 });
 
 test("补记: typed after the window or the day is never on time", () => {

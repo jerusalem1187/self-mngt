@@ -1,0 +1,76 @@
+/* VIZ terminal v1. Only override the theme.css tokens that differ between
+   modes, so a local preference can take priority over the device setting. */
+:root{
+  color-scheme:dark;
+  --bg:#000000;--surface:#000000;--sunken:#1e1e1e;--ink:#ffffff;
+  --ink2:#a3a3a3;--ink3:#8e8f97;--line:#2d2d2d;--accent:#ff9e2a;
+  --on-accent:#000000;--accent-soft:#1e1e1e;--accent-ink:#ff9e2a;--fld-edge:#ff9e2a;
+  --lnk:#53b3f6;--cur:#11bbff;--focus:#11bbff;--focus-in:#000000;
+}
+:root[data-tone=light]{
+  color-scheme:light;
+  --bg:#f4efe3;--surface:#f4efe3;--sunken:#e7e0cf;--ink:#14120e;
+  --ink2:#57524a;--ink3:#655f53;--line:#cfc8b6;--accent:#8a4b00;
+  --on-accent:#ffffff;--accent-soft:#e7e0cf;--accent-ink:#8a4b00;--fld-edge:#8a4b00;
+  --lnk:#0b51a8;--cur:#0d9ddb;--focus:#0d58a7;--focus-in:#ffffff;
+}
+
+/* Keep connection status out of the way without hiding pending writes. */
+@media (max-width:599px){
+  .shell{grid-template-rows:minmax(0,1fr) auto auto;padding-top:env(safe-area-inset-top,0px)}
+  .top{grid-row:2;padding:0}
+  .top-row{justify-content:center;min-height:38px}
+  .top .brand{display:none}
+}
+body[data-screen=more] #more{display:block}
+#more .col,#todos .col,.brief{max-width:520px;margin:auto;padding:26px clamp(18px,6cqi,32px)}
+#more h1,#todos h1,.brief h1{font:650 1.875rem/1.3 var(--font);margin:14px 0 17px}
+#todos .pad{padding:var(--s3) 0;gap:4px}
+#todos h3{color:var(--ink2);font:500 var(--fs-sm)/1.6 var(--font)}
+#todos .todo-item{min-height:60px}
+#more button,.brief button,.brief-head button,.brief-back{
+  display:flex;align-items:center;gap:12px;min-width:0;min-height:44px;
+  border:0;padding:0;text-align:left;background:none;cursor:pointer}
+#more button{min-height:64px;border-bottom:1px solid var(--line)}
+#more button svg,.brief-name svg{width:22px;height:22px;flex:none;color:var(--accent-ink)}
+#more button::after{content:"";width:8px;height:8px;border:solid var(--ink2);border-width:1.5px 1.5px 0 0;transform:rotate(45deg);margin:0 6px 0 auto}
+.brief-head,.brief-links{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;
+  color:var(--ink2);font-size:var(--fs-sm)}
+.brief-head time{letter-spacing:.03em}
+.brief-head .brief-add{justify-content:center;width:44px;border-radius:50%;border:1px solid var(--line);color:var(--accent-ink)}
+.brief-row{display:flex;align-items:center;gap:8px;min-height:66px}
+.brief-row+.brief-row{border-top:1px solid var(--line)}
+.brief-row button{min-height:60px}
+.brief-name{flex:1;font-weight:500}
+.brief-name small{flex:none;font-size:.78rem;color:var(--ink2)}
+.brief-name span,.brief-row .todo-title{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brief-action,.brief-state,.brief-row .todo-deadline{flex:none;font:500 .9rem/1.5 var(--font);font-variant-numeric:tabular-nums}
+.brief-name .todo-deadline{margin-left:auto}
+.brief-action{color:var(--accent-ink)}
+.brief-state{color:var(--ink2)}
+.brief-row.todo-item{margin:0;gap:0}
+.brief-row label{width:44px;flex:none;margin:-1px 1px 0 -11px;min-height:60px}
+.brief-row .todo-edit{flex:1;flex-wrap:nowrap}
+.brief-links{margin-top:12px;flex-wrap:wrap;row-gap:0}
+.brief-links button,.brief-back{gap:3px}
+.brief-links .chev,.brief-back .chev{transform:rotate(-90deg);width:16px;height:16px}
+.brief-links button:last-child,.brief-back{color:var(--lnk)}
+.brief-back{justify-self:start;padding-inline:14px;min-height:48px;font-size:.9rem}
+.brief-back .chev{transform:rotate(90deg)}
+.brief button:active,#more button:active,.tabs button:active{opacity:.65}
+
+/* Keep form controls readable at phone and split-pane widths. */
+.screen{scrollbar-width:thin}
+#form .group,#editor .group{display:flex;flex-direction:column;align-items:stretch;border-bottom:0;padding:0}
+#form .group .row,#editor .group .row{min-width:0}
+.fieldrow .row{grid-template-columns:repeat(2,minmax(0,1fr))}
+.fieldrow .row:has(input[type=time]){grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto;gap:4px}
+.fieldrow .row input[type=time]{padding-inline:3px}
+.modrow-b .btn{padding-inline:10px;min-width:44px}
+@container (max-width:374px){
+  .brief-links{font-size:.8rem}
+  .monthnav{padding-inline:0;gap:4px}
+  .monthnav .btn{padding:0 9px}
+  .fieldrow .row:has(input[type=time]){grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+  .fieldrow .row:has(input[type=time]) button{grid-column:1/-1}
+}

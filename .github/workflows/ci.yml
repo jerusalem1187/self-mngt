@@ -1,0 +1,37 @@
+name: CI
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: V2 tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      TZ: Asia/Shanghai
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - name: Check JavaScript and generated files
+        run: |
+          for file in *.js tests/*.js tests/*.mjs tools/*.mjs; do
+            node --check "$file"
+          done
+          node tools/make_demo.mjs
+          node tools/stamp_sw.mjs
+          git diff --exit-code -- demo-v2.json sw.js
+      - name: Schedule, to-do and sync tests
+        run: node --test tests/*.test.mjs
+      - name: Browser logic and mobile scenarios
+        run: |
+          google-chrome --version
+          node tests/e2e.mjs
+      - name: To-do list and offline reload
+        run: node --test tests/todos-e2e.mjs
