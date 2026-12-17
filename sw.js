@@ -4,12 +4,15 @@
 // - Same-origin files that are not in SHELL go to the network and are not stored.
 // - VERSION is stamped by tools/build_app.py with a hash of the shell files; a new version
 //   installs a new cache and deletes the old ones.
-const VERSION = "lifesci-0.3.0-6db4b85409";
+const VERSION = "lifesci-0.4.1-6b316531de";
 const SHELL = [
   "./",
   "index.html",
   "theme.css",
   "app.css",
+  "mobile.css",
+  "todos.js",
+  "todo-ui.js",
   "app.js",
   "views.js",
   "pages.js",

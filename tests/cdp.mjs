@@ -110,7 +110,16 @@ export async function start({ port = 8765, debug = 9333, chrome = process.env.CH
         const { requestId, request } = msg.params;
         const cors = [{ name: "Access-Control-Allow-Origin", value: "*" }, { name: "Access-Control-Allow-Headers", value: "*" },
           { name: "Access-Control-Allow-Methods", value: "GET, PUT, OPTIONS" }, { name: "Content-Type", value: "application/json" }];
-        if (request.method === "OPTIONS") { await send("Fetch.fulfillRequest", { requestId, responseCode: 204, responseHeaders: cors }); return; }
+        if (request.method === "OPTIONS") {
+          try {
+            await send("Fetch.fulfillRequest", { requestId, responseCode: 204, responseHeaders: cors });
+          } catch (err) {
+            // Reloading offline can retire a CORS preflight before Chrome receives
+            // the reply. No application request or mock write has run yet.
+            if (err.message !== "Invalid InterceptionId.") throw err;
+          }
+          return;
+        }
         const res = await handler(request);
         if (res.fail) { await send("Fetch.failRequest", { requestId, errorReason: "InternetDisconnected" }); return; }
         const text = res.text ?? JSON.stringify(res.json ?? {});

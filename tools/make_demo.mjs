@@ -83,7 +83,16 @@ for (const d of days("2026-11-16", "2026-11-25")) {
 records.push({ v: 2, type: "exception", id: id("exc"), mid: "demo-bed", kind: "travel", date: "2026-11-22", to: "2026-11-22", rec: ts("2026-11-22", "09:00"), src: "app", note: "（示例）出差" });
 records.push({ v: 2, type: "summary", id: id("sum"), date: "2026-11-24", rec: ts("2026-11-24", "23:00"), src: "app", text: "（示例）今天按计划走完。\n明天早点睡。" });
 records.push({ v: 2, type: "layout", id: id("lay"), date: "2026-11-16", rec: ts("2026-11-16", "08:00"), src: "app",
-  order: ["motto", "exercise", "market", "demo-reading", "demo-bed", "recall", "rules"], hidden: [] });
+  order: ["motto", "market", "todo", "exercise", "demo-reading", "demo-bed", "recall", "rules"], hidden: [] });
+
+for (const [title, due, time, note] of [
+  ["整理本周复盘笔记", "2026-11-26", "20:00", "标出还有疑问的地方。"],
+  ["取洗好的外套", "2026-11-27", "", ""],
+  ["预约周末的羽毛球场", "", "", "看看室内场地。"],
+]) {
+  records.push({ v: 2, type: "todo", id: id("todo"), tid: id("task"), mid: "todo", rev: 1, src: "app",
+    date: "2026-11-26", rec: ts("2026-11-26", "07:00"), title, due, time, note, done: "", deleted: false });
+}
 
 writeFileSync(out, JSON.stringify({ kind: "lifesci-demo-v2", sample: true, note: "示例数据，不是真实记录", records, legacy }, null, 0) + "\n");
 console.log(`wrote demo-v2.json: ${records.length} records, ${legacy.length} legacy rows`);

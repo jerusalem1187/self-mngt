@@ -11,7 +11,7 @@
 //   summary   the optional end-of-day note for a date (latest wins)
 // Legacy rows from data/floor/*.csv are read as exercise history and never written again.
 
-export const GRACE_MIN = 15;                 // a record typed within 15 min after a window still counts as on time
+export const GRACE_MIN = 15; // Original V2 records did not store their grace period.
 export const LABEL = { ontime: "按时", late: "超时", backfill: "补记", missed: "漏记", exempt: "豁免", pending: "进行中", none: "未排期", paused: "暂停", rest: "未安排" };
 export const EXC = { rest: "计划休息", sick: "生病", travel: "出差", leave: "请假", holiday: "休市", target: "临时调整目标" };
 
@@ -48,7 +48,7 @@ export function isoLocal(ts = new Date()) {
 export function atMinute(date, min) { const [y, m, d] = ymd(date); return new Date(y, m - 1, d, 0, min); }
 
 /** Minutes from local midnight of `date` to `ts` (negative before, over 1440 on the next day). */
-export function minutesFrom(date, ts) { return Math.round((new Date(ts).getTime() - atMinute(date, 0).getTime()) / 60000); }
+export function minutesFrom(date, ts) { return Math.floor((new Date(ts).getTime() - atMinute(date, 0).getTime()) / 60000); }
 
 export function logicalDate(ts, cutoffHour = 4) {
   return localParts(new Date(new Date(ts).getTime() - cutoffHour * 3600000)).date;
@@ -56,7 +56,7 @@ export function logicalDate(ts, cutoffHour = 4) {
 
 export function parseHM(s) {
   const m = /^(\d{1,2}):(\d{2})$/.exec(String(s || "").trim());
-  if (!m || Number(m[1]) > 24 || Number(m[2]) > 59) return null;
+  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return null;
   return Number(m[1]) * 60 + Number(m[2]);
 }
 export function fmtHM(min) { const x = ((min % 1440) + 1440) % 1440; return `${pad(Math.floor(x / 60))}:${pad(x % 60)}`; }
@@ -100,6 +100,7 @@ export const STRICT = { free: "自由（只提醒）", flex: "柔性（可超时
 export const GOALS = { once: "完成一次", total: "累计次数或时长", weekly: "每周目标", fields: "必填项填齐", subtasks: "子任务全部完成" };
 
 export const BUILTIN = [
+  { mid: "todo", template: "todo", name: "待办事项", icon: "☑", status: "active", order: 8 },
   { mid: "exercise", template: "exercise", name: "锻炼", icon: "🏃", status: "active", order: 10,
     fields: EXERCISE_FIELDS, schedule: { kind: "daily" }, windows: [], windowMode: "any", remind: [], strict: "flex",
     goal: { kind: "total", field: "minutes", target: 20 }, floor: { ...FLOOR_RULE }, backfill: 3 },
@@ -287,12 +288,12 @@ export function windowsOn(def, date, cutoff = 4) {
     if (e <= s) e += 1440;
     out.push({ idx, s, e, cross: e > 1440, label: `${fmtHM(s)}–${e > 1440 ? "次日 " : ""}${fmtHM(e)}` });
   });
-  if (!out.length) out.push({ idx: -1, s: cutoff * 60, e: cutoff * 60 + 1440, allDay: true, label: "全天" });
+  if (!out.length) out.push({ idx: -1, s: cutoff * 60, e: cutoff * 60 + 1439, allDay: true, label: "全天" });
   return out;
 }
 
 export function dayEnd(def, date, cutoff = 4) {
-  return Math.max(cutoff * 60 + 1440, ...windowsOn(def, date, cutoff).map((w) => w.e));
+  return Math.max(cutoff * 60 + 1439, ...windowsOn(def, date, cutoff).map((w) => w.e));
 }
 
 /**
@@ -311,6 +312,10 @@ export function belongDate(ix, mid, ts) {
       }
     }
   }
+  // An explicit early morning window can start before the default day cutoff.
+  const current = planOn(ix, mid, cal);
+  if (current.def && current.plan !== "none" && windowsOn(current.def, cal, ix.cutoff)
+    .some((w) => !w.allDay && minutesFrom(cal, ts) >= w.s)) return cal;
   return logicalDate(ts, ix.cutoff);
 }
 
@@ -327,6 +332,7 @@ export function classify(def, date, entry, cutoff = 4) {
   const end = dayEnd(def, date, cutoff);
   const at = minutesFrom(date, entry.at || entry.rec);
   const rec = minutesFrom(date, entry.rec0 || entry.rec || entry.at);
+  const grace = entry.graceMin ?? GRACE_MIN;
   const chosen = Number.isInteger(entry.win) ? wins.find((w) => w.idx === entry.win) : null;
   const inside = wins.find((w) => at >= w.s && at <= w.e && (!chosen || w.idx === chosen.idx)) || null;
   const nearest = () => wins.reduce((best, w) => {
@@ -334,12 +340,12 @@ export function classify(def, date, entry, cutoff = 4) {
     return !best || dist < best.dist ? { w, dist } : best;
   }, null).w;
   const win = inside || chosen || nearest();
-  if (mode === "free") return { label: rec <= end + GRACE_MIN ? "ontime" : "backfill", win: win.idx, counts: true };
+  if (mode === "free") return { label: rec <= end + grace ? "ontime" : "backfill", win: win.idx, counts: true };
   if (inside) {
-    if (rec <= inside.e + GRACE_MIN) return { label: "ontime", win: inside.idx, counts: true };
+    if (rec >= inside.s && rec <= inside.e + grace) return { label: "ontime", win: inside.idx, counts: true };
     return { label: "backfill", win: inside.idx, counts: mode === "flex" };
   }
-  return { label: rec <= end + GRACE_MIN ? "late" : "backfill", win: win.idx, counts: mode === "flex" };
+  return { label: rec <= end + grace ? "late" : "backfill", win: win.idx, counts: mode === "flex" };
 }
 
 function num(v) { const n = Number(v); return Number.isFinite(n) ? n : 0; }
@@ -469,19 +475,23 @@ export function evalDay(ix, mid, date, today, extra = {}) {
  * Returns Map(date -> { need, misses, reason, minutes, ok, kind }).
  */
 export function exerciseSeries(ix, upTo, rule = null) {
-  const def0 = latestDef(ix, "exercise") || BUILTIN[0];
-  const r = { ...FLOOR_RULE, ...(def0.floor || {}), ...(rule || {}) };
+  const rules = (def) => ({ ...FLOOR_RULE, ...def.floor, ...rule });
   const minutes = new Map();
+  const legacy = new Map();
   const hard = new Set();
   const excused = new Map();
   const add = (d, m, isHard) => { minutes.set(d, (minutes.get(d) || 0) + m); if (isHard) hard.add(d); };
   for (const row of ix.legacy) {
     if (row.kind === "sick" || row.kind === "travel") excused.set(row.date, row.kind);
-    else if (row.kind === "move" || row.kind === "hard") add(row.date, Number(row.minutes) || r.min, row.kind === "hard");
+    else if (row.kind === "move" || row.kind === "hard") {
+      const amount = Number(row.minutes) || rules(defAt(ix, "exercise", row.date)).min;
+      legacy.set(row.date, (legacy.get(row.date) || 0) + amount);
+      add(row.date, amount, row.kind === "hard");
+    }
   }
   const m = ix.entries.get("exercise") || new Map();
   for (const [d, list] of m) {
-    const def = defAt(ix, "exercise", d) || def0;
+    const def = defAt(ix, "exercise", d);
     for (const e of list) {
       if (e.status === "draft") continue;
       if (!classify(def, d, e, ix.cutoff).counts) continue;
@@ -489,37 +499,46 @@ export function exerciseSeries(ix, upTo, rule = null) {
       add(d, num(v.minutes), v.intensity === "中" || v.intensity === "高");
     }
   }
-  for (const e of ix.exceptions) {
-    if ((e.mid === "exercise" || e.mid === "*") && e.kind !== "target" && e.kind !== "holiday") {
-      for (const d of eachDay(e.date, e.to || e.date)) excused.set(d, e.kind);
-    }
-  }
-  const dose = (misses) => (misses === 0 ? r.min : misses === 1 ? r.ret : r.restart);
-  const restByHard = (d) => {
+  const restByHard = (d, threshold) => {
+    if (hard.size < threshold) return false;
     let n = 0;
     for (let i = 0; i < 7; i += 1) if (hard.has(addDays(d, -i))) n += 1;
-    return n >= r.weeklyHard;
+    return n >= threshold;
   };
-  const known = [...minutes.keys(), ...excused.keys()].sort();
   const out = new Map();
-  let d = known.length ? known[0] : upTo;
+  // A schedule may start before the first logged workout.
+  let d = ix.first.get("exercise") || upTo;
   let misses = 0;
   let lastExcuse = null;
   while (d <= upTo) {
-    const need = dose(misses);
+    const { plan, def, exception } = planOn(ix, "exercise", d);
+    const r = rules(def);
+    const need = misses === 0 ? r.min : misses === 1 ? r.ret : r.restart;
     const over = targetOverride(ix, "exercise", d);
     const target = over || need;
     let reason;
     if (over) reason = `今天临时把目标调成 ${over} 分钟。`;
-    else if (misses === 0) reason = lastExcuse ? `前面是${EXC[lastExcuse] || "请假"}，不算漏，目标照常 ${need} 分钟。` : `目标照常 ${need} 分钟。`;
-    else if (misses === 1) reason = lastExcuse ? `之前漏了一天，后面的${EXC[lastExcuse] || "请假"}日不计入，今天 ${need} 分钟就算接上。` : `昨天漏了一天，今天 ${need} 分钟就算接上。`;
-    else reason = `已经连续漏了 ${misses} 天${lastExcuse ? `（${EXC[lastExcuse] || "请假"}日不计入）` : ""}，今天 ${need} 分钟重新开始。`;
+    else if (misses === 0) reason = lastExcuse ? `前面是${lastExcuse}，不算漏，目标照常 ${need} 分钟。` : `目标照常 ${need} 分钟。`;
+    else if (misses === 1) reason = lastExcuse ? `之前漏了一天，之后的${lastExcuse}不计入，今天 ${need} 分钟就算接上。` : `昨天漏了一天，今天 ${need} 分钟就算接上。`;
+    else reason = `已经连续漏了 ${misses} 天${lastExcuse ? `（${lastExcuse}不计入）` : ""}，今天 ${need} 分钟重新开始。`;
     const got = minutes.get(d) || 0;
-    // Same order as lifesci/floor.py: enough minutes or a planned rest first, then an excused day, then a miss.
-    const kind = got >= target ? "done" : restByHard(d) ? "rest" : excused.has(d) ? "exempt" : d < upTo ? "miss" : "open";
-    out.set(d, { need: target, misses, reason, minutes: got, ok: kind === "done" || kind === "rest", kind, excuse: excused.get(d) || null });
+    const excuse = exception?.kind || excused.get(d) || null;
+    const each = def.windowMode === "each" && windowsOn(def, d, ix.cutoff).length > 1;
+    // Rest, pauses and unscheduled dates preserve the previous streak. A flexible
+    // weekly schedule has no individual missed days, even when the week falls short.
+    let kind;
+    if (plan === "none" || plan === "paused") kind = plan;
+    else if (excuse) kind = "exempt";
+    else if (got >= target && (!each || evalDay(ix, "exercise", d, upTo, { target }).progress.met)) kind = "done";
+    else if (restByHard(d, r.weeklyHard)) kind = "rest";
+    else if (plan === "eligible") kind = "eligible";
+    else kind = d < upTo ? "miss" : "open";
+    out.set(d, { need: target, misses, reason, minutes: got, legacyMinutes: legacy.get(d) || 0,
+      ok: kind === "done" || kind === "rest", kind, excuse });
     if (d < upTo) {
-      if (kind === "done" || kind === "rest") { misses = 0; lastExcuse = null; } else if (kind === "exempt") { lastExcuse = excused.get(d); } else { misses += 1; }
+      if (kind === "done") { misses = 0; lastExcuse = null; }
+      else if (kind === "miss") { misses += 1; lastExcuse = null; }
+      else lastExcuse = EXC[excuse] || (kind === "rest" ? EXC.rest : kind === "paused" ? LABEL.paused : LABEL.none);
     }
     d = addDays(d, 1);
   }
@@ -528,17 +547,32 @@ export function exerciseSeries(ix, upTo, rule = null) {
 
 /** Exercise for one date: the day evaluation with the floor target filled in. */
 export function evalExercise(ix, date, today, series = null) {
-  const s = (series || exerciseSeries(ix, today > date ? today : date)).get(date) || { need: FLOOR_RULE.min, misses: 0, reason: `目标照常 ${FLOOR_RULE.min} 分钟。`, minutes: 0 };
+  const min = defAt(ix, "exercise", date).floor?.min || FLOOR_RULE.min;
+  const s = (series || exerciseSeries(ix, today > date ? today : date)).get(date) || { need: min, misses: 0, reason: `目标照常 ${min} 分钟。`, minutes: 0 };
   const ev = evalDay(ix, "exercise", date, today, { target: s.need });
   // Legacy rows (data/floor) have no times: their minutes count as on time for their own date.
-  const legacyMin = ix.legacy.filter((r) => r.date === date && (r.kind === "move" || r.kind === "hard"))
-    .reduce((sum, r) => sum + (Number(r.minutes) || FLOOR_RULE.min), 0);
-  if (legacyMin) {
+  const legacyMin = s.legacyMinutes;
+  if (legacyMin && !ev.each) {
     const value = (ev.progress ? ev.progress.value : 0) + legacyMin;
     ev.progress = { ...(ev.progress || {}), value, target: s.need, met: value >= s.need, unit: "分钟" };
-    if (!ev.label && value >= s.need) { ev.label = "ontime"; ev.status = "ontime"; }
+    if (value >= s.need) {
+      // If newer entries complete a partial old row, retain their late/backfill label.
+      let amount = legacyMin;
+      for (const tier of TIER) {
+        for (const { e, c } of ev.marked) if (c.counts && c.label === tier) amount += num(e.values?.minutes);
+        if (amount >= s.need) { ev.label = tier; ev.status = tier; break; }
+      }
+    }
   }
-  if (!ev.label && ev.plan === "due" && (s.kind === "rest" || s.kind === "exempt")) { ev.status = "exempt"; ev.autoRest = s.kind === "rest"; }
+  if (s.kind === "rest" || s.kind === "exempt") {
+    ev.plan = "exempt";
+    ev.autoRest = s.kind === "rest";
+    if (!ev.exception && s.excuse) ev.exception = { kind: s.excuse };
+  }
+  if (ev.plan === "none" || ev.plan === "paused" || ev.plan === "exempt") {
+    ev.status = ev.plan;
+    ev.label = null;
+  }
   return { ...ev, floor: s };
 }
 

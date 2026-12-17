@@ -3,9 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4efe3">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#000000">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <title>life-sci</title>
@@ -13,6 +12,7 @@
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="mobile.css">
 </head>
 <body class="app" data-screen="today">
 <div class="shell" id="shell">
@@ -22,11 +22,11 @@
       <span class="chip plain" id="mode-chip">启动中</span>
       <button type="button" class="syncchip" id="sync-chip" hidden></button>
     </div>
-    <p class="demo" id="demo-banner" hidden>演示模式：当前是示例数据，不会上传。</p>
   </header>
 
   <main class="panes" id="panes">
     <section class="screen" id="today" data-scroll="today" aria-label="今天"></section>
+    <section class="screen" id="todos" data-scroll="todos" aria-label="待办清单"></section>
     <section class="screen" id="calendar" data-scroll="calendar" aria-label="日历与每日手记"></section>
     <section class="screen" id="stats" data-scroll="stats" aria-label="统计"></section>
     <section class="screen" id="modules" data-scroll="modules" aria-label="模块"></section>
@@ -36,31 +36,45 @@
     <section class="screen" id="board" data-scroll="board" aria-label="旧版总览"></section>
     <section class="screen" id="form" data-scroll="form" aria-label="填写记录"></section>
     <section class="screen" id="editor" data-scroll="editor" aria-label="编辑模块"></section>
+    <section class="screen" id="more" data-scroll="more" aria-label="更多">
+      <div class="col">
+        <h1>更多</h1>
+        <button type="button" data-go="calendar">
+          <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.500" y="5" width="17" height="15" rx="2"></rect><path d="M3.500 10h17M8 3v4M16 3v4"></path></svg>
+          <span>日历</span></button>
+        <button type="button" data-go="stats">
+          <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V11M12 20V5M19 20v-6"></path></svg>
+          <span>统计</span></button>
+        <button type="button" data-go="modules">
+          <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.500" y="3.500" width="7" height="7" rx="1.500"></rect><rect x="13.500" y="3.500" width="7" height="7" rx="1.500"></rect><rect x="3.500" y="13.500" width="7" height="7" rx="1.500"></rect><path d="M17 14v6M14 17h6"></path></svg>
+          <span>模块</span></button>
+        <button type="button" data-go="settings">
+          <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 12h3M11 12h9M4 17h12M20 17h0"></path><circle cx="16" cy="7" r="2"></circle><circle cx="9" cy="12" r="2"></circle><circle cx="18" cy="17" r="2"></circle></svg>
+          <span>设置</span></button>
+      </div>
+    </section>
   </main>
 
   <nav class="tabs" aria-label="主导航">
     <button type="button" data-go="today" aria-current="page">
       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600l1.400 1.400M17 17l1.400 1.400M5.600 18.400L7 17M17 7l1.400-1.400"></path></svg>
       <span>今日</span></button>
-    <button type="button" data-go="calendar">
-      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.500" y="5" width="17" height="15" rx="2"></rect><path d="M3.500 10h17M8 3v4M16 3v4"></path></svg>
-      <span>日历</span></button>
-    <button type="button" data-go="stats">
-      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V11M12 20V5M19 20v-6"></path></svg>
-      <span>统计</span></button>
-    <button type="button" data-go="modules">
-      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.500" y="3.500" width="7" height="7" rx="1.500"></rect><rect x="13.500" y="3.500" width="7" height="7" rx="1.500"></rect><rect x="3.500" y="13.500" width="7" height="7" rx="1.500"></rect><path d="M17 14v6M14 17h6"></path></svg>
-      <span>模块</span></button>
-    <button type="button" data-go="settings">
-      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 12h3M11 12h9M4 17h12M20 17h0"></path><circle cx="16" cy="7" r="2"></circle><circle cx="9" cy="12" r="2"></circle><circle cx="18" cy="17" r="2"></circle></svg>
-      <span>设置</span></button>
+    <button type="button" data-go="todos">
+      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 2 2 4-5M12 7h9M3 16l2 2 4-5M12 16h9"></path></svg>
+      <span>待办</span></button>
+    <button type="button" data-go="more">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+      <span>更多</span></button>
   </nav>
 </div>
+<dialog id="todo-dialog" aria-labelledby="todo-heading"></dialog>
 
 <noscript><p class="noscript">这个应用需要 JavaScript。</p></noscript>
 
 <!-- Icons and SVG parts are cloned from these templates, so no markup is ever built from strings. -->
 <template id="i-chev"><svg class="chev" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 7.500l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></template>
+<template id="i-market"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M3 7h4M3 12h4M3 17h4M10 14l2-3 2 1 2-4M10 17h6"/></svg></template>
+<template id="i-plus"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg></template>
 <template id="i-floor"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round"><path d="M2 11h3.500l2-5 3.500 9 2.500-6 1.200 2H18"></path></svg></template>
 <template id="i-recall"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.500" width="11" height="10" rx="2"></rect><path d="M6.500 5.500v-1a1.500 1.500 0 0 1 1.500-1.500h7.500A1.500 1.500 0 0 1 17 4.500v7a1.500 1.500 0 0 1-1.500 1.500H14"></path></svg></template>
 <template id="i-rules"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.500l1.300 1.300L7.800 4.300M4 10.500l1.300 1.300 2.500-2.500M4 15.500l1.300 1.300 2.500-2.500M11 5.500h6M11 10.500h6M11 15.500h6"></path></svg></template>

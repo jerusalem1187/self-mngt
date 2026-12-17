@@ -78,11 +78,14 @@ export async function readRemote(gh, fromYear, toYear) {
   const records = [];
   const legacy = [];
   let bad = 0;
-  const mods = await gh.getFile("data/v2/modules.jsonl");
-  if (mods.exists) { const p = parseJsonl(mods.text); records.push(...p.records); bad += p.bad; }
-  for (let y = fromYear; y <= toYear; y += 1) {
-    const f = await gh.getFile(`data/v2/${y}.jsonl`);
+  async function readJsonl(path) {
+    const f = await gh.getFile(path);
     if (f.exists) { const p = parseJsonl(f.text); records.push(...p.records); bad += p.bad; }
+  }
+  await readJsonl("data/v2/modules.jsonl");
+  await readJsonl("data/v2/todos.jsonl");
+  for (let y = fromYear; y <= toYear; y += 1) {
+    await readJsonl(`data/v2/${y}.jsonl`);
     const old = await gh.getFile(`data/floor/${y}.csv`);
     if (old.exists) legacy.push(...parseCsv("floor", old.text));
   }

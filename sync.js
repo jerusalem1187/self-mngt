@@ -15,12 +15,12 @@ export const SRC = "app";
 export const SCHEMAS = {"floor": ["date", "kind", "minutes", "src", "id"], "checks": ["date", "rule_id", "kept", "tag", "src", "id"], "recall": ["date", "card_id", "result", "src", "id"], "estimates": ["date", "task_id", "event", "class", "hours", "src", "id"], "pledges": ["date", "module_id", "event", "amount", "src", "id"]};
 export const ENUMS = {"floor.kind": ["move", "hard", "bed", "sick", "travel"], "checks.kept": ["y", "n", "na"], "recall.result": ["y", "n"], "estimates.event": ["est", "done"], "pledges.event": ["done", "skip", "pause", "resume"]};
 
-// V2 records (modules, entries, exceptions, notes) are JSON objects, one per line, in
-// data/v2/modules.jsonl (module and layout records) and data/v2/<year>.jsonl (everything else).
+// V2 records are JSON objects, one per line. Definitions and one-off tasks span years,
+// so modules.jsonl and todos.jsonl are read independently of the yearly journals.
 // JSON escapes commas, quotes and newlines, so review text keeps its punctuation and line breaks
 // without the CSV restrictions above. The id rule is the same: a known id is never written twice.
 export const V2 = "v2";
-export const V2_TYPES = ["module", "layout", "entry", "void", "exception", "summary"];
+export const V2_TYPES = ["module", "layout", "entry", "void", "exception", "summary", "todo"];
 const V2_MAX = 20000;                          // characters per record
 
 const QUEUE_KEY = "lifesci.queue.v1";
@@ -78,6 +78,14 @@ export function validateRecord(row) {
   if (!isIsoDate(String(row.date || ""))) return "bad date";
   if ((row.type === "entry" || row.type === "module") && !/^[a-z0-9_-]{1,40}$/.test(String(row.mid || ""))) return "bad module id";
   if (row.type === "void" && !row.target) return "missing target";
+  if (row.type === "todo") {
+    if (row.mid !== "todo" || typeof row.tid !== "string" || !/^[\w-]{6,64}$/.test(row.tid)) return "bad task id";
+    if (!Number.isSafeInteger(row.rev) || row.rev < 1 || typeof row.deleted !== "boolean") return "bad task revision";
+    if (typeof row.title !== "string" || !row.title.trim() || typeof row.note !== "string") return "bad task text";
+    if (typeof row.rec !== "string" || !Number.isFinite(Date.parse(row.rec))) return "bad task timestamp";
+    if ([row.due, row.done].some((d) => typeof d !== "string" || (d && !isIsoDate(d)))) return "bad task date";
+    if (row.time !== "" && (!row.due || typeof row.time !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(row.time))) return "bad task time";
+  }
   let text;
   try { text = JSON.stringify(row); } catch (e) { return "not serialisable"; }
   if (text.length > V2_MAX) return "too long";
@@ -116,7 +124,11 @@ export function rowToLine(ledger, row) {
 }
 
 export function ledgerPath(ledger, date, row = null) {
-  if (ledger === V2) return row && (row.type === "module" || row.type === "layout") ? "data/v2/modules.jsonl" : `data/v2/${String(date).slice(0, 4)}.jsonl`;
+  if (ledger === V2) {
+    if (row?.type === "todo") return "data/v2/todos.jsonl";
+    if (row?.type === "module" || row?.type === "layout") return "data/v2/modules.jsonl";
+    return `data/v2/${String(date).slice(0, 4)}.jsonl`;
+  }
   return `data/${ledger}/${String(date).slice(0, 4)}.csv`;
 }
 
@@ -210,7 +222,7 @@ export function commitMessage(ledger, rows) {
   const r = rows[0];
   if (ledger === V2) {
     // Kinds and module ids only: never any text the user typed.
-    const head = ["app: v2", r.type, /^[a-z0-9_-]+$/.test(String(r.mid || "")) ? r.mid : "", r.type === "exception" ? r.kind : ""]
+    const head = ["app: v2", r.type, r.type !== "todo" && /^[a-z0-9_-]+$/.test(String(r.mid || "")) ? r.mid : "", r.type === "exception" ? r.kind : ""]
       .filter(Boolean).join(" ");
     return rows.length > 1 ? `${head} (+${rows.length - 1})` : head;
   }

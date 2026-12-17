@@ -1,0 +1,35 @@
+// Each revision is a complete snapshot. tid identifies the task and id identifies one write.
+import { localParts, parseHM } from "./core.js";
+import { validateRecord } from "./sync.js";
+
+function compare(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
+
+// Two offline devices may write the same revision number. All readers must pick the
+// same winner regardless of whether they read the queue or the remote file first.
+function revisionOrder(a, b) {
+  return a.rev - b.rev || Date.parse(a.rec) - Date.parse(b.rec) || compare(a.id, b.id);
+}
+
+export function todoList(ix) {
+  const latest = new Map();
+  for (const r of ix.byId.values()) {
+    if (r.type !== "todo" || ix.voided.has(r.id) || validateRecord(r)) continue;
+    const prior = latest.get(r.tid);
+    if (!prior || revisionOrder(r, prior) > 0) latest.set(r.tid, r);
+  }
+  // Filter after merging so a deletion also hides every previous version.
+  return [...latest.values()].filter((r) => !r.deleted).sort((a, b) =>
+    Number(Boolean(a.done)) - Number(Boolean(b.done)) ||
+    compare(a.due || "~", b.due || "~") || compare(a.time || "24:00", b.time || "24:00") ||
+    compare(a.tid, b.tid));
+}
+
+/** Explicit deadlines use local calendar time, independently of the journal's day cutoff. */
+export function todoGroup(item, today, now) {
+  if (item.done) return "done";
+  if (!item.due) return "inbox";
+  const { date, min } = now ? localParts(now) : { date: today, min: 0 };
+  if (item.due > date) return "later";
+  if (item.due < date || (item.time && parseHM(item.time) < min)) return "overdue";
+  return "today";
+}

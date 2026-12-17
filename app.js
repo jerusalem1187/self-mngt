@@ -8,16 +8,18 @@ import { GitHub, Queue, SyncError, SRC, V2, fetchState, flush, localOverlay, uui
 import * as ui from "./uistate.js";
 import * as C from "./core.js";
 import { Store, readRemote } from "./store2.js";
+import { todoList } from "./todos.js";
+import { renderTodos } from "./todo-ui.js";
 import { renderRecall, renderRules, renderBoard, renderSettings } from "./views.js";
 import { renderToday, renderCalendar, renderStats, renderModules, renderForm, renderEditor } from "./pages.js";
 
-export const APP_VERSION = "0.3.0";
+export const APP_VERSION = "0.4.1";
 
 const K = { settings: "lifesci.settings.v1", token: "lifesci.token.v1", state: "lifesci.state.v1", last: "lifesci.lastsync.v1", mottos: "lifesci.mottos.v1" };
 const VIEW_KEY = "lifesci.view.v1";                 // sessionStorage: which form or date is open (never the token)
 const MOTTOS_PATH = "out/mottos.json";
 const FIRST_YEAR = 2026;
-const SCREENS = ["today", "calendar", "stats", "modules", "settings", "recall", "rules", "board", "form", "editor"];
+const SCREENS = ["today", "todos", "more", "calendar", "stats", "modules", "settings", "recall", "rules", "board", "form", "editor"];
 const ERR = {
   auth: "Token 无效，或没有这个仓库的读写权限。",
   network: "暂时没网，记录已先存在本机。",
@@ -31,6 +33,12 @@ const ERR = {
 const body = document.body;
 const $ = (id) => document.getElementById(id);
 const store = window.localStorage;
+function applyTone(tone) {
+  const root = document.documentElement;
+  root.dataset.tone = tone === "light" ? "light" : "dark";
+  document.querySelector('meta[name="theme-color"]').content = getComputedStyle(document.body).backgroundColor;
+}
+applyTone(store.getItem("lifesci.tone"));
 const keeper = ui.attach(body, window.sessionStorage);
 
 const app = {
@@ -111,7 +119,8 @@ function context() {
     overlay: localOverlay(app.queue, day), settings: { ...app.settings, hasToken: Boolean(token()) },
     status: app.status, actions, version: APP_VERSION, cacheVersion: app.cacheVersion,
     mottos: app.mode === "live" ? app.mottos : null,
-    ix: app.ix, store: app.v2, ui: { ...app.ui, demoNow: new URLSearchParams(window.location.search).has("now") },
+    ix: app.ix, store: app.v2, todos: todoList(app.ix), tone: document.documentElement.dataset.tone,
+    ui: { ...app.ui, demoNow: new URLSearchParams(window.location.search).has("now") },
   };
 }
 
@@ -128,6 +137,7 @@ function render(force = []) {
   const ctx = context();
   keeper.keep(() => {
     renderToday($("today"), ctx);
+    renderTodos($("todos"), ctx);
     renderCalendar($("calendar"), ctx);
     renderStats($("stats"), ctx);
     renderModules($("modules"), ctx);
@@ -141,11 +151,11 @@ function render(force = []) {
   const chip = $("mode-chip");
   chip.textContent = app.mode === "demo" ? "演示 · 不上传" : (app.status.online ? "已连接" : "离线");
   chip.className = `chip ${app.mode === "demo" ? "yellow" : "plain"}`;
-  $("demo-banner").hidden = app.mode !== "demo";
   const sync = $("sync-chip");
   sync.hidden = app.status.pending === 0;
   sync.textContent = app.mode === "demo" ? `演示记录 ${app.status.pending} 条` : `等待同步 ${app.status.pending} 条`;
-  const tab = { recall: "today", rules: "today", form: "today", editor: "modules", board: "stats" }[body.dataset.screen] || body.dataset.screen;
+  const screen = body.dataset.screen === "form" ? app.ui.back || "today" : body.dataset.screen;
+  const tab = screen === "todos" ? "todos" : ["today", "recall", "rules"].includes(screen) ? "today" : "more";
   for (const b of document.querySelectorAll(".tabs button")) {
     if (b.dataset.go === tab) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   }
@@ -158,7 +168,7 @@ function schedule() {
   window.clearTimeout(app.timer);
   if (!app.ix) return;
   const t = now().getTime();
-  const next = Math.min(C.nextBoundary(app.ix, now()), t + 60000);
+  const next = Math.min(C.nextBoundary(app.ix, now()), t + 60000 - t % 60000);
   app.timer = window.setTimeout(() => { if (document.visibilityState !== "hidden") render(); remindIfDue(); }, Math.max(1000, next - t + 500));
 }
 
@@ -257,13 +267,17 @@ async function refreshMottos() {
 /** V2 records and the old exercise ledger, straight from the repository. A failure keeps the cache. */
 async function refreshV2() {
   if (app.mode !== "live") return;
+  const target = app.v2;
+  const read = ++readSequence;
   try {
     const res = await readRemote(client(), FIRST_YEAR, Math.max(FIRST_YEAR, new Date().getFullYear()));
-    app.v2.setBase(res.records, res.legacy);
+    if (app.v2 === target && read === readSequence) target.setBase(res.records, res.legacy);
   } catch (e) {
+    if (app.v2 !== target || read !== readSequence) return;
     app.status.lastResult = `${ERR[e instanceof SyncError ? e.kind : "http"] || ERR.http}（记录用的是本机缓存）`;
   }
 }
+let readSequence = 0;
 
 async function refreshState() {
   if (app.mode === "demo") { useState(await loadDemoState()); await loadDemoV2(); app.mottos = null; return; }
@@ -291,8 +305,20 @@ async function syncNow(manual = false) {
   }
   let result = "";
   try {
-    const res = await flush(client(), app.queue);
+    const queue = app.queue;
+    const res = await flush(client(), queue);
     if (!res.ran) return;
+    // A tap during a PUT queues another revision while flush is busy. Drain it
+    // before refreshing the cache. Failed writes wait for the next sync.
+    while (app.queue === queue && !res.failed && queue.all().length) {
+      const more = await flush(client(), queue);
+      if (!more.ran) return;
+      res.sent += more.sent;
+      res.skipped += more.skipped;
+      res.failed += more.failed;
+      res.error = more.error;
+    }
+    if (app.queue !== queue) return;
     result = res.failed ? ERR[res.error] || ERR.http : `已同步 ${res.sent} 条` + (res.skipped ? `，${res.skipped} 条原本就在记录里` : "");
     if (!res.failed) {
       try { await refreshState(); } catch (e) { result += "；状态文件没读到"; }
@@ -309,7 +335,9 @@ async function syncNow(manual = false) {
 // ---------------------------------------------------------------- V2 records
 
 function newRecord(type, fields) {
-  return { v: 2, type, id: uuid(), rec: C.isoLocal(now()), src: SRC, ...fields };
+  const record = { v: 2, type, id: uuid(), rec: C.isoLocal(now()), src: SRC, ...fields };
+  if (type === "entry") record.graceMin = 0;
+  return record;
 }
 
 /** Queue one V2 record (it survives anything from here on), then try to send it. */
@@ -331,7 +359,8 @@ function clean(values) {
   for (const [k, v] of Object.entries(values || {})) {
     if (v === "" || v === undefined || v === null) continue;
     if (k === "questions") {
-      const qs = (v || []).filter((q) => q && String(q.text || "").trim()).map((q) => (q.due ? { text: q.text, due: q.due } : { text: q.text }));
+      const qs = (v || []).filter((q) => q && String(q.text || "").trim())
+        .map(({ text, due, qid }) => ({ text, ...(due && { due }), ...(qid && { qid }) }));
       if (qs.length) out.questions = qs;
       continue;
     }
@@ -350,6 +379,24 @@ function clean(values) {
 const actions = {
   go,
   syncNow,
+
+  setTone(tone) {
+    applyTone(tone);
+    store.setItem("lifesci.tone", tone);
+  },
+
+  showToday(view = "") {
+    app.ui.home = view;
+    go("today");
+    $("today").scrollTop = 0;
+  },
+
+  saveTodo(item, changes) {
+    if (item && !todoList(app.ix).some((t) => t.id === item.id)) return false;
+    const { tid = uuid(), rev = 0, title = "", note = "", due = "", time = "", done = "" } = item || {};
+    return put(newRecord("todo", { mid: "todo", tid, rev: rev + 1, date: today(),
+      title, note, due, time, done, deleted: false, ...changes }));
+  },
 
   /** Append one legacy ledger row (card recall, rules): queue it first, then try to send. */
   log(ledger, fields, ...forget) {
@@ -371,20 +418,22 @@ const actions = {
     render();
   },
 
-  /** V2: a pending record is taken out of the queue; a sent one gets a void record. */
+  /** In live mode even a pending row may already be in flight, or its PUT response lost. */
   undoRecord(id) {
-    if (app.queue.all().some((it) => it.row.id === id)) { app.queue.remove([id]); render(); return; }
+    if (app.mode === "demo" && app.queue.all().some((it) => it.row.id === id)) { app.queue.remove([id]); render(); return; }
     const target = app.ix.byId.get(id) || app.ix.legacy.find((r) => r.id === id);
     put(newRecord("void", { target: id, date: (target && target.date) || today() }), "已撤销。");
   },
 
-  addExercise(date, minutes) {
+  addExercise(date, minutes, win) {
     const opt = app.v2.draft(`ex-opts|${date}`) || {};
     const values = { minutes };
     if (opt.item) values.item = opt.item;
     if (opt.intensity) values.intensity = opt.intensity;
     if (opt.note && opt.note.trim()) values.note = opt.note.trim();
-    if (put(newRecord("entry", { mid: "exercise", date, at: C.isoLocal(now()), values }))) app.v2.dropDraft(`ex-opts|${date}`);
+    const record = newRecord("entry", { mid: "exercise", date, at: C.isoLocal(now()), values });
+    if (Number.isInteger(win)) record.win = win;
+    if (put(record)) app.v2.dropDraft(`ex-opts|${date}`);
     render();
   },
 
@@ -452,7 +501,11 @@ const actions = {
     const rec = newRecord("entry", { mid: f.mid, date: f.date, at: C.isoLocal(at), values: clean(work.values) });
     if (def.template === "market") rec.level = work.level || def.level || "std";
     if (Number.isInteger(work.win)) rec.win = work.win;
-    if (old) { rec.replaces = old.id; rec.rec0 = old.rec0 || old.rec; }
+    if (old) {
+      rec.replaces = old.id;
+      rec.rec0 = old.rec0 || old.rec;
+      rec.graceMin = old.graceMin ?? C.GRACE_MIN;
+    }
     if (!put(rec)) return;
     app.v2.dropDraft(`form|${f.mid}|${f.date}|${f.editId || ""}`);
     actions.closeForm(old ? "已修改，原始填写时间保留。" : "已提交。");
@@ -484,7 +537,15 @@ const actions = {
       if (g.kind === "total" && g.field && !d.fields.some((f) => f.key === g.field)) problems.push("累计的字段");
       if (g.kind === "subtasks" && !(g.items || []).length) problems.push("子任务");
     }
-    d.windows = (d.windows || []).filter((w) => C.parseHM(w.s) !== null && C.parseHM(w.e) !== null && w.s !== w.e);
+    if (C.TRACKED.has(d.template || "custom")) {
+      const s = d.schedule || {};
+      if (s.start && s.end && s.start > s.end) problems.push("结束日期不能早于开始日期");
+      if (["weekdays", "monthdays"].includes(s.kind) && !s.days?.length) problems.push("选择打卡日期");
+      if (s.kind === "weekly_n" && s.n > 7) problems.push("每周最多 7 天");
+      if ((d.windows || []).some((w) => C.parseHM(w.s) === null || C.parseHM(w.e) === null || w.s === w.e)) {
+        problems.push("填写有效且不同的时段起止时间");
+      }
+    }
     for (const k of ["mid", "from", "rev"]) delete d[k];
     const from = C.isIsoDate(work.from) && work.from >= today() ? work.from : today();
     if (problems.length) { app.ui.editorMsg = `还需要：${problems.join("、")}。`; render(["editor"]); return; }
@@ -581,7 +642,9 @@ const actions = {
 // ---------------------------------------------------------------- boot
 
 function wire() {
-  for (const b of document.querySelectorAll(".tabs button")) b.addEventListener("click", () => go(b.dataset.go));
+  for (const b of document.querySelectorAll(".tabs button, #more button[data-go]")) {
+    b.addEventListener("click", () => b.dataset.go === "today" ? actions.showToday() : go(b.dataset.go));
+  }
   $("sync-chip").addEventListener("click", () => (app.mode === "demo" ? go("settings") : syncNow(true)));
   window.addEventListener("resize", viewportNote);
   window.addEventListener("online", () => { app.status.online = true; render(); syncNow(); });
@@ -616,7 +679,7 @@ async function boot() {
   }
   try {
     if (!app.state || app.mode === "demo") await refreshState();
-    else refreshV2().then(() => render());
+    else if (navigator.onLine) refreshV2().then(() => render());
   } catch (e) {
     if (app.mode === "live" && !app.state) {
       // No cached state and the repo cannot be read. Never show sample cards or rules in live

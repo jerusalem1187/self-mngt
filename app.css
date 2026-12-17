@@ -23,25 +23,9 @@ code,.num{font-family:var(--mono)}
 .top{padding-top:env(safe-area-inset-top,0px)}
 .top-row{display:flex;align-items:center;gap:var(--s3);min-height:52px;
   padding:0 max(var(--s4),env(safe-area-inset-right,0px)) 0 max(var(--s4),env(safe-area-inset-left,0px))}
-/* The command line: a cursor block, the app name, and a short code for the screen in view. */
-.top .brand{flex:1;min-width:0;margin-right:0;display:flex;align-items:center;gap:var(--s2);min-height:32px;padding:0 var(--s2);
-  border:1px solid var(--cmd);font:400 var(--fs-sm)/1 var(--mono);letter-spacing:.02em;color:var(--accent-ink)}
-.top .brand::before{content:"";flex:none;width:9px;height:16px;background:var(--cur)}
-.top .brand::after{content:"TDY";color:var(--ink2)}
-body[data-screen=recall] .top .brand::after{content:"RCL"}
-body[data-screen=rules] .top .brand::after{content:"RUL"}
-body[data-screen=board] .top .brand::after{content:"BRD"}
-body[data-screen=settings] .top .brand::after{content:"SET"}
-body[data-screen=calendar] .top .brand::after{content:"CAL"}
-body[data-screen=stats] .top .brand::after{content:"STA"}
-body[data-screen=modules] .top .brand::after{content:"MOD"}
-body[data-screen=form] .top .brand::after{content:"REC"}
-body[data-screen=editor] .top .brand::after{content:"EDT"}
-.top .chip{min-height:0;padding:0;background:none;color:var(--ink);font:400 var(--fs-xs)/1.3 var(--mono)}
-.demo{padding:0 max(var(--s4),env(safe-area-inset-right,0px)) var(--s2) max(var(--s4),env(safe-area-inset-left,0px));
-  color:var(--ink);font:400 var(--fs-xs)/1.5 var(--mono)}
-.demo[hidden]{display:none}
-.syncchip{min-height:48px;padding:0 var(--s3);border:0;border-radius:0;background:var(--btn);color:var(--on-btn);font-size:var(--fs-sm);font-weight:600;cursor:pointer}
+.top .brand{font:500 .9rem/1 var(--mono);color:var(--accent-ink)}
+.top .chip,.syncchip{padding:0;border:0;background:none;color:var(--ink2);font:400 var(--fs-xs)/1.3 var(--font)}
+.syncchip{min-height:44px;color:var(--lnk);cursor:pointer}
 
 .panes{min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
 /* No side padding: bars and header rows run edge to edge, the blocks between them pad themselves. */
@@ -54,15 +38,13 @@ body[data-screen=stats] #stats,body[data-screen=modules] #modules,body[data-scre
 .col>.btn{margin:0 var(--s4) var(--s4)}
 .col>.note,.col>.empty,.col>.notice{padding:var(--s3) var(--s4)}
 
-/* A strip of grey buttons, numbered; the one in view is blue. */
-.tabs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:1px;counter-reset:tab;background:var(--bg);
+/* Three destinations. The same controls form a rail on wide screens. */
+.tabs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);background:var(--bg);border-top:1px solid var(--line);
   padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
-.tabs button{counter-increment:tab;display:flex;align-items:center;justify-content:center;gap:3px;min-height:52px;padding:0 2px;border:0;
-  background:var(--tab);color:var(--on-tab);font-size:var(--fs-sm);font-weight:600;cursor:pointer}
-.tabs button::before{content:counter(tab) ")";font:400 var(--fs-xs)/1 var(--mono)}
-.tabs button svg{display:none}
-.tabs button[hidden]{display:none}   /* a section switched off in the private repo has no tab */
-.tabs button[aria-current=page]{background:var(--sel);color:var(--on-sel)}
+.tabs button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:62px;padding:0 2px;border:0;
+  background:none;color:var(--ink2);font-size:var(--fs-sm);cursor:pointer}
+.tabs button svg{width:21px;height:21px}
+.tabs button[aria-current=page]{color:var(--accent-ink);font-weight:650}
 
 /* ---- controls ---- */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);min-height:48px;padding:0 var(--s4);
@@ -266,7 +248,7 @@ body.offline{display:grid;place-items:center;min-height:100vh;min-height:100dvh;
   .top{grid-column:1 / -1}
   .tabs{grid-column:1;grid-row:2;grid-auto-flow:row;grid-auto-columns:auto;grid-auto-rows:min-content;align-content:start;width:88px;
     border-right:1px solid var(--line);padding:0 0 env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
-  .tabs button{min-height:56px}
+  .tabs button{min-height:72px;flex-direction:column}
   .panes{grid-column:2;grid-row:2;grid-template-columns:minmax(300px,5fr) minmax(0,7fr)}
 }
 /* ---- wide: fixed-width Today pane, the rest for the active screen, capped ---- */
@@ -470,3 +452,40 @@ body.offline{display:grid;place-items:center;min-height:100vh;min-height:100dvh;
   .qrow .area{grid-column:1 / -1}
   .form-row{grid-template-columns:minmax(0,1fr)}
 }
+
+/* One-off tasks use explicit local deadlines, separate from recurring check-ins. */
+body[data-screen=todos] #todos{display:block}
+.todo-fold>summary{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);min-height:44px}
+.todo-fold>summary{cursor:pointer;color:var(--ink2);font-size:var(--fs-sm);list-style:none}
+.todo-fold>summary::-webkit-details-marker{display:none}
+.todo-fold[open]>summary svg{transform:rotate(180deg)}
+.todo-home .task-h h3{min-width:0}
+.todo-home .btn.small{padding:0 10px}
+.btn.todo-link{color:var(--lnk);background:none;border:none}
+.todo-item{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;margin-left:-10px}
+.todo-item+.todo-item{border-top:1px solid var(--line)}
+.todo-item label{display:grid;place-items:center;min-height:48px;cursor:pointer}
+.todo-item input{appearance:none;width:20px;height:20px;margin:0;border-radius:50%;border:1.6px solid var(--accent-ink);cursor:pointer}
+.todo-item input:checked{border-color:var(--sel);background:var(--sel);color:var(--on-sel);display:grid;place-items:center}
+.todo-item input:checked::after{content:"";width:5px;height:10px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
+.todo-edit{border:0;background:none;display:flex;gap:0 var(--s2);align-items:baseline;flex-wrap:wrap;min-height:48px;align-content:center;padding:8px 0;text-align:left;cursor:pointer}
+.todo-title{flex:1 1 auto;overflow-wrap:anywhere;font-weight:500}
+.todo-deadline{font:500 .8rem/1.6 var(--font);color:var(--ink2);font-variant-numeric:tabular-nums}
+.todo-preview{flex:0 0 100%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.todo-home .todo-preview{display:none}
+.is-done .todo-title{text-decoration:line-through;color:var(--ink2)}
+.is-overdue .todo-deadline,.todo-error,.btn.todo-delete{color:var(--accent-ink)}
+.btn.todo-delete{border:none;background:none}
+.btn.todo-danger{color:var(--on-bar);background:var(--bar);border-color:var(--bar)}
+.todo-error:empty{display:none}
+.has-todo{position:relative}
+.has-todo::after{content:"";position:absolute;bottom:3px;left:calc(50% - 2px);width:4px;height:4px;border-radius:50%;background:currentColor}
+#todo-dialog{width:min(calc(100% - 24px),410px);max-width:none;max-height:90dvh;overflow:auto;padding:0;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:var(--r-card)}
+#todo-dialog::backdrop{background:#0009;backdrop-filter:blur(3px)}
+#todo-dialog label{display:grid;gap:4px;font-size:var(--fs-sm);color:var(--ink2);min-width:0}
+#todo-dialog .field{width:100%;min-width:0;font-size:1rem}
+.todo-when{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:10px}
+.todo-shortcuts{display:flex;gap:6px;flex-wrap:wrap}
+#todo-dialog .btn.small{padding-inline:10px}
+#todo-dialog .field:disabled{opacity:.55}
+@media (max-width:365px){.todo-when{grid-template-columns:minmax(0,1fr)}}
