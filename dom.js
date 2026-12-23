@@ -29,6 +29,15 @@ export function fill(node, ...kids) {
   return node;
 }
 
+/** A horizontal bar. Its width goes through the CSSOM (sizeBars): the CSP (style-src 'self') blocks style attributes. */
+export function bar(value, target, label = "完成") {
+  const pct = target > 0 ? Math.max(0, Math.min(100, Math.round((value / target) * 100))) : 0;
+  return h("span", { class: "pbar", role: "img", "aria-label": `${label} ${pct}%` }, h("span", { class: "pbar-in", data: { pct: String(pct) } }));
+}
+export function sizeBars(root) {
+  for (const el of root.querySelectorAll(".pbar-in")) el.style.width = `${el.dataset.pct}%`;
+}
+
 const WD = "日一二三四五六";
 
 /** "2026-11-26" -> { y, m, d, wd } without going through a time zone. */

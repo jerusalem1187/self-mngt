@@ -27,7 +27,11 @@ jobs:
           node tools/make_demo.mjs
           node tools/stamp_sw.mjs
           git diff --exit-code -- demo-v2.json sw.js
-      - name: Schedule, to-do and sync tests
+      - name: Unit tests in Shanghai
+        run: node --test tests/*.test.mjs
+      - name: The same unit tests in New York
+        env:
+          TZ: America/New_York
         run: node --test tests/*.test.mjs
       - name: Browser logic and mobile scenarios
         run: |
@@ -35,3 +39,5 @@ jobs:
           node tests/e2e.mjs
       - name: To-do list and offline reload
         run: node --test tests/todos-e2e.mjs
+      - name: Coming back, rules, ledger and calendar file
+        run: node --test tests/ledger-e2e.mjs

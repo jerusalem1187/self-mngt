@@ -476,6 +476,28 @@ await test("attach: a resize restores the pane that comes back; a re-render keep
   eq([root.dataset.screen, U.load(st).screen], ["board", "board"]);
 });
 
+await test("forget: an answered question starts clean the next time, though the old screen still showed it", () => {
+  const root = buildFixture();
+  const st = new MemoryStorage();
+  const ui = U.attach(root, st);
+  const today = root.querySelector("#f-today");
+  const fresh = () => {
+    today.querySelector('[data-draft="minutes"]').replaceWith(el("input", { "data-draft": "minutes", value: "" }));
+    today.querySelector('[data-keep="away"]').replaceWith(el("details", { "data-keep": "away" }, el("summary", {}, "s"), "body"));
+  };
+  const shown = () => [today.querySelector('[data-draft="minutes"]').value, today.querySelector('[data-keep="away"]').open];
+  today.querySelector('[data-draft="minutes"]').value = "35";
+  today.querySelector('[data-keep="away"]').open = true;
+  ui.snap();
+  ui.forget("minutes");
+  ui.forget("away");
+  ui.keep(fresh);
+  eq(shown(), ["", false]);
+  today.querySelector('[data-draft="minutes"]').value = "20";
+  ui.keep(fresh);
+  eq(shown(), ["20", false], "only what was there before is forgotten");
+});
+
 await test("a reload restores from session storage", () => {
   const st = new MemoryStorage();
   const before = buildFixture();

@@ -9,6 +9,12 @@
 //   void      takes back an entry (`target`)
 //   exception a day (or range) that is excused: rest | sick | travel | leave | holiday | target
 //   summary   the optional end-of-day note for a date (latest wins)
+//
+// Every timestamp is written with the UTC offset of the phone at that moment (…+08:00), and is read
+// back on that same clock. A review typed at 20:00 in Shanghai stays an on-time 20:00 review when the
+// phone is in New York. Which record is newer is decided by the instant (Date.parse), never by
+// comparing the text: 09:00-05:00 is later than 21:30+08:00.
+//
 // Legacy rows from data/floor/*.csv are read as exercise history and never written again.
 
 export const GRACE_MIN = 15; // Original V2 records did not store their grace period.
@@ -18,7 +24,11 @@ export const EXC = { rest: "计划休息", sick: "生病", travel: "出差", lea
 // ---------------------------------------------------------------- dates and clocks
 
 const pad = (n) => String(n).padStart(2, "0");
-function ymd(iso) { const [y, m, d] = String(iso).split("-").map(Number); return [y, m, d]; }
+// Called for every module and day of the history, so the usual shape skips the split.
+function ymd(iso) {
+  const s = String(iso);
+  return s.length === 10 ? [Number(s.slice(0, 4)), Number(s.slice(5, 7)), Number(s.slice(8, 10))] : s.split("-").slice(0, 3).map(Number);
+}
 function utc(iso) { const [y, m, d] = ymd(iso); return Date.UTC(y, m - 1, d); }
 export function addDays(iso, n) { return new Date(utc(iso) + n * 86400000).toISOString().slice(0, 10); }
 export function diffDays(a, b) { return Math.round((utc(b) - utc(a)) / 86400000); }   // b - a
@@ -29,11 +39,28 @@ export function monthEnd(iso) { const [y, m] = ymd(iso); return addDays(m === 12
 export function isIsoDate(s) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s)) && addDays(s, 0) === s; }
 export function* eachDay(a, b) { for (let d = a; d <= b; d = addDays(d, 1)) yield d; }
 
-/** Local calendar date and minute of day of a timestamp (ISO string, number or Date). */
-export function localParts(ts) {
-  const d = new Date(ts);
-  return { date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, min: d.getHours() * 60 + d.getMinutes() };
+/** Minutes east of UTC written in a timestamp (…+08:00 is 480), or null when it carries none. */
+export function offsetOf(ts) {
+  const m = typeof ts === "string" ? /T\d{2}:\d{2}.*([+-])(\d{2}):(\d{2})$/.exec(ts) : null;
+  return m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) : null;
 }
+
+/**
+ * Calendar date and minute of day of a timestamp (ISO string, number or Date), on its own clock: the
+ * offset written in the text. A Date, a number or a "Z" time carries no local offset and is read on
+ * the device clock. Pass `offset` to read a moment on another record's clock.
+ */
+export function localParts(ts, offset = offsetOf(ts)) {
+  const d = new Date(ts);
+  if (offset === null) {
+    return { date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, min: d.getHours() * 60 + d.getMinutes() };
+  }
+  d.setTime(d.getTime() + offset * 60000);         // now the UTC fields show that clock
+  return { date: `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`, min: d.getUTCHours() * 60 + d.getUTCMinutes() };
+}
+
+/** The instant of a timestamp, for "which one is newer". A missing or broken one counts as oldest. */
+export function instant(ts) { return Date.parse(ts) || 0; }
 
 /** Local time with its offset, e.g. 2026-11-27T15:40:00+08:00. */
 export function isoLocal(ts = new Date()) {
@@ -44,14 +71,28 @@ export function isoLocal(ts = new Date()) {
     + `${sign}${pad(Math.floor(Math.abs(off) / 60))}:${pad(Math.abs(off) % 60)}`;
 }
 
+/**
+ * A timestamp for the clock time "YYYY-MM-DDTHH:MM" typed in a form, on the clock of `like` when that
+ * carries an offset (the entry being corrected), else on the device clock.
+ */
+export function stampAt(local, like = null) {
+  const zone = offsetOf(like);
+  if (zone === null) return isoLocal(new Date(`${local}:00`));
+  return `${local}:00${zone < 0 ? "-" : "+"}${pad(Math.floor(Math.abs(zone) / 60))}:${pad(Math.abs(zone) % 60)}`;
+}
+
 /** The local moment `min` minutes after midnight of `date` (min may pass 1440). */
 export function atMinute(date, min) { const [y, m, d] = ymd(date); return new Date(y, m - 1, d, 0, min); }
 
-/** Minutes from local midnight of `date` to `ts` (negative before, over 1440 on the next day). */
-export function minutesFrom(date, ts) { return Math.floor((new Date(ts).getTime() - atMinute(date, 0).getTime()) / 60000); }
+/** Clock minutes from midnight of `date` to `ts` (negative before, over 1440 on the next day), on the clock of `ts`. */
+export function minutesFrom(date, ts, offset = offsetOf(ts)) {
+  const p = localParts(ts, offset);
+  return diffDays(date, p.date) * 1440 + p.min;
+}
 
 export function logicalDate(ts, cutoffHour = 4) {
-  return localParts(new Date(new Date(ts).getTime() - cutoffHour * 3600000)).date;
+  const p = localParts(ts);
+  return p.min < cutoffHour * 60 ? addDays(p.date, -1) : p.date;
 }
 
 export function parseHM(s) {
@@ -111,6 +152,9 @@ export const BUILTIN = [
     windows: [], windowMode: "any", remind: [], strict: "free", goal: { kind: "once" }, backfill: 0 },
   { mid: "rules", template: "rules", name: "规则", icon: "✅", status: "active", order: 40, fields: [], schedule: { kind: "daily" },
     windows: [], windowMode: "any", remind: [], strict: "free", goal: { kind: "once" }, backfill: 0 },
+  { mid: "money", template: "money", name: "账本", icon: "💰", status: "active", order: 50, fields: [], schedule: { kind: "daily" },
+    windows: [], windowMode: "any", remind: [], strict: "free", goal: { kind: "once" }, backfill: 0,
+    categories: { out: ["餐饮", "交通", "购物", "居住", "医疗", "学习", "娱乐", "人情", "其他"], in: ["工资", "奖金", "理财", "报销", "其他"] } },
   { mid: "motto", template: "motto", name: "今日格言", icon: "📜", status: "active", order: 5, fields: [], schedule: { kind: "daily" },
     windows: [], windowMode: "any", remind: [], strict: "free", goal: { kind: "once" }, backfill: 0 },
 ];
@@ -143,7 +187,7 @@ export function buildIndex(records, legacy = [], { cutoff = 4, today = null } = 
       if (!revs.has(r.mid)) revs.set(r.mid, []);
       revs.get(r.mid).push(r);
     } else if (r.type === "layout") {
-      if (!layout || (r.rec || "") >= (layout.rec || "")) layout = r;
+      if (!layout || instant(r.rec) >= instant(layout.rec)) layout = r;
     } else if (r.type === "entry") {
       if (replaced.has(r.id)) continue;
       if (!entries.has(r.mid)) entries.set(r.mid, new Map());
@@ -151,15 +195,17 @@ export function buildIndex(records, legacy = [], { cutoff = 4, today = null } = 
       if (!m.has(r.date)) m.set(r.date, []);
       m.get(r.date).push(r);
     } else if (r.type === "exception") {
+      if (!isIsoDate(r.date) || (r.to && !isIsoDate(r.to))) continue;      // written by hand and not a date
       exceptions.push(r);
       if (r.kind === "holiday") for (const d of eachDay(r.date, r.to || r.date)) holidays.add(d);
     } else if (r.type === "summary") {
       const prev = summaries.get(r.date);
-      if (!prev || (r.rec || "") >= (prev.rec || "")) summaries.set(r.date, r);
+      if (!prev || instant(r.rec) >= instant(prev.rec)) summaries.set(r.date, r);
     }
   }
-  for (const list of revs.values()) list.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : (a.rec || "") < (b.rec || "") ? -1 : 1));
-  for (const m of entries.values()) for (const list of m.values()) list.sort((a, b) => (a.at < b.at ? -1 : 1));
+  // `rec` has a resolution of one second, so equal times are common: they keep the order they were written in.
+  for (const list of revs.values()) list.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : instant(a.rec) - instant(b.rec)));
+  for (const m of entries.values()) for (const list of m.values()) list.sort((a, b) => instant(a.at || a.rec) - instant(b.at || b.rec));
 
   // Legacy floor rows: exercise minutes and excused days, read only. A void record can still hide one.
   const legacyRows = legacy.filter((row) => row && !voided.has(row.id));
@@ -170,7 +216,8 @@ export function buildIndex(records, legacy = [], { cutoff = 4, today = null } = 
   for (const [mid, m] of entries) for (const d of m.keys()) seen(mid, d);
   for (const e of exceptions) if (e.mid !== "*") seen(e.mid, e.date);
   for (const row of legacyRows) seen("exercise", row.date);
-  return { cutoff, today, revs, layout, entries, exceptions, summaries, holidays, legacy: legacyRows, byId, voided, first };
+  // `memo` holds walks over the whole history (recoverySeries): every screen of one render shares them.
+  return { cutoff, today, revs, layout, entries, exceptions, summaries, holidays, legacy: legacyRows, byId, voided, first, memo: new Map() };
 }
 
 /** Every module id known: built-ins first, then anything defined in the records. */
@@ -225,6 +272,28 @@ function exceptionsOn(ix, mid, date) {
 
 // ---------------------------------------------------------------- schedule and windows
 
+/** Does the repeating pattern of a definition fall on `date`? Closures and days off come on top (planOn). */
+export function onPattern(def, date, created = null) {
+  const s = def.schedule || { kind: "daily" };
+  const wd = weekday(date);
+  switch (s.kind) {
+    case "weekdays": return (s.days || []).map(Number).includes(wd);
+    case "every_n": {
+      const n = Math.max(1, Number(s.n) || 1);
+      const k = diffDays(s.anchor || s.start || def.from || created || date, date);
+      return k >= 0 && k % n === 0;
+    }
+    case "monthdays": {
+      const days = (s.days || []).map(Number);
+      const d = Number(date.slice(8, 10));
+      const last = Number(monthEnd(date).slice(8, 10));
+      return days.includes(d) || (d === last && days.some((x) => x > last));
+    }
+    case "trading": return wd >= 1 && wd <= 5;
+    default: return true;                          // daily, and weekly_n: any day may count
+  }
+}
+
 /**
  * What a date means for a module: none (not scheduled), paused, exempt, due, or eligible
  * (weekly_n: any day may count toward the week).
@@ -238,28 +307,8 @@ export function planOn(ix, mid, date) {
   const s = def.schedule || { kind: "daily" };
   if (s.start && date < s.start) return { plan: "none", def };
   if (s.end && date > s.end) return { plan: "none", def };
-  let on = false;
-  const wd = weekday(date);
-  switch (s.kind) {
-    case "weekdays": on = (s.days || []).map(Number).includes(wd); break;
-    case "weekly_n": on = true; break;
-    case "every_n": {
-      const n = Math.max(1, Number(s.n) || 1);
-      const k = diffDays(s.anchor || s.start || def.from || created || date, date);
-      on = k >= 0 && k % n === 0;
-      break;
-    }
-    case "monthdays": {
-      const days = (s.days || []).map(Number);
-      const d = Number(date.slice(8, 10));
-      const last = Number(monthEnd(date).slice(8, 10));
-      on = days.includes(d) || (d === last && days.some((x) => x > last));
-      break;
-    }
-    case "trading": on = wd >= 1 && wd <= 5 && !ix.holidays.has(date); break;
-    default: on = true;
-  }
-  if (!on) return { plan: "none", def, holiday: s.kind === "trading" && ix.holidays.has(date) };
+  const holiday = s.kind === "trading" && ix.holidays.has(date);
+  if (holiday || !onPattern(def, date, created)) return { plan: "none", def, holiday };
   if (def.status === "paused") return { plan: "paused", def };
   const exc = exceptionsOn(ix, mid, date).filter((e) => e.kind !== "target" && e.kind !== "holiday");
   if (exc.length) return { plan: "exempt", def, exception: exc[exc.length - 1] };
@@ -292,8 +341,8 @@ export function windowsOn(def, date, cutoff = 4) {
   return out;
 }
 
-export function dayEnd(def, date, cutoff = 4) {
-  return Math.max(cutoff * 60 + 1439, ...windowsOn(def, date, cutoff).map((w) => w.e));
+export function dayEnd(def, date, cutoff = 4, wins = windowsOn(def, date, cutoff)) {
+  return Math.max(cutoff * 60 + 1439, ...wins.map((w) => w.e));
 }
 
 /**
@@ -326,12 +375,13 @@ export function belongDate(ix, mid, ts) {
  * or backfill (typed after its window or after the day closed). `counts` says whether it may
  * count toward the goal under the module's mode.
  */
-export function classify(def, date, entry, cutoff = 4) {
+export function classify(def, date, entry, cutoff = 4, wins = windowsOn(def, date, cutoff)) {
   const mode = def.strict || "flex";
-  const wins = windowsOn(def, date, cutoff);
-  const end = dayEnd(def, date, cutoff);
-  const at = minutesFrom(date, entry.at || entry.rec);
-  const rec = minutesFrom(date, entry.rec0 || entry.rec || entry.at);
+  const end = dayEnd(def, date, cutoff, wins);
+  // Both times are read on the clock of the activity, so typing it in after a flight changes nothing.
+  const zone = offsetOf(entry.at || entry.rec);
+  const at = minutesFrom(date, entry.at || entry.rec, zone);
+  const rec = minutesFrom(date, entry.rec0 || entry.rec || entry.at, zone);
   const grace = entry.graceMin ?? GRACE_MIN;
   const chosen = Number.isInteger(entry.win) ? wins.find((w) => w.idx === entry.win) : null;
   const inside = wins.find((w) => at >= w.s && at <= w.e && (!chosen || w.idx === chosen.idx)) || null;
@@ -388,11 +438,17 @@ function entryAmount(def, e) {
   return num(v);
 }
 
+/** What a total counts: 分钟, 次, or the unit the user gave the field. */
+export function goalUnit(def) {
+  const f = (def.fields || []).find((x) => x.key === (def.goal || {}).field);
+  return f ? (f.type === "duration" ? "分钟" : f.unit || (f.type === "count" ? "次" : "")) : "次";
+}
+
 /** Progress of a set of entries toward the day goal: { value, target, met, unit }. */
 export function progress(def, entries, { override = null, target = null } = {}) {
   const g = def.goal || { kind: "once" };
   const f = (def.fields || []).find((x) => x.key === g.field);
-  const unit = f ? (f.type === "duration" ? "分钟" : f.unit || (f.type === "count" ? "次" : "")) : "次";
+  const unit = goalUnit(def);
   const complete = entries.filter((e) => e.status !== "draft" && !missingFields(def, e.values, e.level).length);
   switch (g.kind) {
     case "total": {
@@ -409,7 +465,8 @@ export function progress(def, entries, { override = null, target = null } = {}) 
       const got = new Set();
       for (const e of complete) for (const x of [].concat((e.values || {})[g.field] || [])) got.add(x);
       const value = items.filter((x) => got.has(x)).length;
-      return { value, target: items.length, met: items.length > 0 && value >= items.length, unit: "项" };
+      const t = Math.min(target ?? override ?? items.length, items.length);
+      return { value, target: t, met: items.length > 0 && value >= t, unit: "项" };
     }
     case "fields":
     case "once":
@@ -421,6 +478,28 @@ export function progress(def, entries, { override = null, target = null } = {}) 
 const TIER = ["ontime", "late", "backfill"];
 
 /**
+ * The entries of one day set against its windows: { wins, each, opts, marked, counting, meet }, where
+ * `meet(list)` measures some of them by the day goal (`extra.target` replaces it).
+ */
+function sortDay(ix, mid, def, date, entries, extra = {}) {
+  const wins = windowsOn(def, date, ix.cutoff);
+  const each = def.windowMode === "each" && wins.length > 1;
+  const opts = { override: extra.target ?? targetOverride(ix, mid, date), target: extra.target ?? null };
+  const marked = entries.map((e) => ({ e, c: classify(def, date, e, ix.cutoff, wins) }));
+  const meet = (list) => {
+    if (!each) return progress(def, list.map((x) => x.e), opts);
+    const per = wins.map((w) => progress(def, list.filter((x) => x.c.win === w.idx).map((x) => x.e), opts));
+    return { met: per.every((x) => x.met), value: per.filter((x) => x.met).length, target: per.length, unit: "个时段", per };
+  };
+  return { wins, each, opts, marked, counting: marked.filter((x) => x.c.counts), meet };
+}
+
+/** Best tier that meets the goal: on time only, then with late ones, then with backfills. Null when none does. */
+function tierOf({ counting, meet }) {
+  return TIER.find((tier, i) => meet(counting.filter((x) => TIER.indexOf(x.c.label) <= i)).met) || null;
+}
+
+/**
  * Evaluate one module on one date. `today` is the open logical date; earlier dates are closed.
  * Returns { plan, status, label, progress, windows: [{ ...window, progress, met, label }], entries }.
  */
@@ -430,27 +509,9 @@ export function evalDay(ix, mid, date, today, extra = {}) {
   const entries = entriesOn(ix, mid, date).filter((e) => e.status !== "draft");
   const base = { plan: p.plan, def, entries, exception: p.exception || null, holiday: Boolean(p.holiday) };
   if (!def) return { ...base, status: "none" };
-  const cutoff = ix.cutoff;
-  const marked = entries.map((e) => ({ e, c: classify(def, date, e, cutoff) }));
-  const override = extra.target ?? targetOverride(ix, mid, date);
-  const opts = { override, target: extra.target ?? null };
-  const wins = windowsOn(def, date, cutoff);
-  const each = def.windowMode === "each" && wins.length > 1;
-
-  // Best tier that meets the goal: on time only, then with late ones, then with backfills.
-  const meet = (list) => {
-    if (!each) return progress(def, list.map((x) => x.e), opts);
-    const per = wins.map((w) => progress(def, list.filter((x) => x.c.win === w.idx).map((x) => x.e), opts));
-    return { met: per.every((x) => x.met), value: per.filter((x) => x.met).length, target: per.length, unit: "个时段", per };
-  };
-  const counting = marked.filter((x) => x.c.counts);
-  let label = null;
-  let prog = meet(counting);
-  for (let i = 0; i < TIER.length; i += 1) {
-    const sub = counting.filter((x) => TIER.indexOf(x.c.label) <= i);
-    const pr = meet(sub);
-    if (pr.met) { label = TIER[i]; prog = meet(counting); break; }
-  }
+  const day = sortDay(ix, mid, def, date, entries, extra);
+  const { wins, each, opts, marked, counting } = day;
+  const label = tierOf(day);
   const windows = wins.map((w) => {
     const mine = counting.filter((x) => !each || x.c.win === w.idx);
     return { ...w, progress: progress(def, mine.map((x) => x.e), opts) };
@@ -462,20 +523,97 @@ export function evalDay(ix, mid, date, today, extra = {}) {
   else if (label) status = label;
   else if (p.plan === "eligible") status = date < today ? "rest" : "pending";
   else status = date < today ? "missed" : "pending";
-  return { ...base, status, label, progress: prog, windows, marked, each };
+  return { ...base, status, label, progress: day.meet(counting), windows, marked, each };
 }
 
-// ---------------------------------------------------------------- exercise: the 20 / 10 / 5 floor
+// ---------------------------------------------------------------- never miss twice
 
 /**
- * Walk every day from the first exercise record up to `upTo`, the same never-miss-twice rule as
- * the Python engine (lifesci/floor.py): the dose is 20 minutes, 10 after one missed day, 5 after
- * two or more. Sick, travel, leave and planned rest freeze the count. Seven days with enough
- * hard sessions make an unlogged day a planned rest.
- * Returns Map(date -> { need, misses, reason, minutes, ok, kind }).
+ * A missed day lowers the next goal, so that coming back is easy: half after one missed day, a
+ * quarter after two or more. For exercise that is the 20 / 10 / 5 of the Python engine (lifesci/floor.py).
+ *
+ * `def.recover` holds a custom module's own steps ({ ret, restart }, blank for the default), or false
+ * when a smaller dose makes no sense. Definitions saved before this rule existed have neither. They
+ * follow it from this date on, so the days before it keep the verdict they had.
+ */
+export const RECOVERY_SINCE = "2026-12-24";
+
+/** Is this module owed on single days? weekly_n and weekly goals are owed per week and miss no day. */
+export function owedDaily(def) {
+  return Boolean(def) && TRACKED.has(def.template || "custom")
+    && (def.schedule || {}).kind !== "weekly_n" && (def.goal || {}).kind !== "weekly";
+}
+
+/** The three steps of one day: { full, ret, restart }. Goals without an amount have one step. */
+export function recoverySteps(def, date = "9999-12-31") {
+  if (def.template === "exercise") {
+    const r = { ...FLOOR_RULE, ...def.floor };
+    return { full: r.min, ret: r.ret, restart: r.restart };
+  }
+  const g = def.goal || {};
+  const full = g.kind === "total" ? goalTarget(def, null) : g.kind === "subtasks" ? (g.items || []).length : 1;
+  const set = def.recover ?? (date >= RECOVERY_SINCE ? {} : false);
+  if (!set || !owedDaily(def)) return { full, ret: full, restart: full };
+  const step = (n, share, cap) => Math.min(cap, num(n) > 0 ? num(n) : Math.ceil(full / share));
+  const ret = step(set.ret, 2, full);
+  return { full, ret, restart: step(set.restart, 4, ret) };
+}
+
+/** What closes a day, in words: "10 分钟", "2 项", "写一份极简复盘", "完成一次". */
+export function doseText(def, need) {
+  if (def.template === "market") return "写一份极简复盘";
+  const g = def.goal || {};
+  if (g.kind === "subtasks") return `${need} 项`;
+  if (g.kind !== "total") return "完成一次";
+  const each = def.windowMode === "each" && (def.windows || []).length > 1 && def.template !== "exercise";
+  return `${each ? "每个时段 " : ""}${need} ${goalUnit(def)}`.trim();
+}
+
+function whyText(def, need, { over, misses, lastExcuse }) {
+  const dose = doseText(def, need).replace(/^(?=\d)/, " ");      // a space before a number, none before a word
+  if (over) return `今天临时把目标调成${dose}。`;
+  if (!misses) return lastExcuse ? `前面是${lastExcuse}，不算漏，目标照常${dose}。` : `目标照常${dose}。`;
+  if (misses > 1) return `已经连续漏了 ${misses} 天${lastExcuse ? `（${lastExcuse}不计入）` : ""}，今天${dose}重新开始。`;
+  if (lastExcuse === LABEL.none) return `上次漏了一天，今天${dose}就算接上。`;
+  return lastExcuse ? `之前漏了一天，之后的${lastExcuse}不计入，今天${dose}就算接上。` : `昨天漏了一天，今天${dose}就算接上。`;
+}
+
+/**
+ * Walk a module's days from its first one up to `upTo` and carry the missed-day count along.
+ * Sick, travel, leave, planned rest, pauses and unscheduled days freeze the count.
+ * `judge(day)` decides how a day went; `steps(def, date)` gives its three goals.
+ * Returns Map(date -> { need, full, misses, lastMiss, reason, kind, excuse, ok, … }), where kind is
+ * done | miss | open | rest | exempt | eligible | none | paused.
+ */
+function walk(ix, mid, upTo, steps, judge) {
+  const out = new Map();
+  let misses = 0;
+  let lastExcuse = null;
+  let lastMiss = null;
+  for (let d = ix.first.get(mid) || upTo; d <= upTo; d = addDays(d, 1)) {
+    const { plan, def, exception } = planOn(ix, mid, d);
+    if (!def) continue;
+    const r = steps(def, d);
+    const over = targetOverride(ix, mid, d);
+    const need = over || (misses === 0 ? r.full : misses === 1 ? r.ret : r.restart);
+    const day = { need, full: r.full, misses, lastMiss: misses ? lastMiss : null, reason: whyText(def, need, { over, misses, lastExcuse }) };
+    const { kind, excuse = null, ...more } = judge({ d, plan, def, exception, need });
+    out.set(d, { ...day, ...more, ok: kind === "done" || kind === "rest", kind, excuse });
+    if (d === upTo) break;
+    if (kind === "done") { misses = 0; lastExcuse = null; }
+    else if (kind === "miss") { misses += 1; lastExcuse = null; lastMiss = d; }
+    // A flexible weekly schedule has no individual missed days, even when the week falls short.
+    else lastExcuse = EXC[excuse] || (kind === "rest" ? EXC.rest : kind === "paused" ? LABEL.paused : LABEL.none);
+  }
+  return out;
+}
+
+/**
+ * Exercise: minutes from the old ledger count too, and seven days with enough hard sessions make an
+ * unlogged day a planned rest. The days also carry { minutes, legacyMinutes }.
  */
 export function exerciseSeries(ix, upTo, rule = null) {
-  const rules = (def) => ({ ...FLOOR_RULE, ...def.floor, ...rule });
+  const floor = (def) => ({ ...FLOOR_RULE, ...def.floor, ...rule });
   const minutes = new Map();
   const legacy = new Map();
   const hard = new Set();
@@ -484,7 +622,7 @@ export function exerciseSeries(ix, upTo, rule = null) {
   for (const row of ix.legacy) {
     if (row.kind === "sick" || row.kind === "travel") excused.set(row.date, row.kind);
     else if (row.kind === "move" || row.kind === "hard") {
-      const amount = Number(row.minutes) || rules(defAt(ix, "exercise", row.date)).min;
+      const amount = Number(row.minutes) || floor(defAt(ix, "exercise", row.date)).min;
       legacy.set(row.date, (legacy.get(row.date) || 0) + amount);
       add(row.date, amount, row.kind === "hard");
     }
@@ -505,50 +643,43 @@ export function exerciseSeries(ix, upTo, rule = null) {
     for (let i = 0; i < 7; i += 1) if (hard.has(addDays(d, -i))) n += 1;
     return n >= threshold;
   };
-  const out = new Map();
-  // A schedule may start before the first logged workout.
-  let d = ix.first.get("exercise") || upTo;
-  let misses = 0;
-  let lastExcuse = null;
-  while (d <= upTo) {
-    const { plan, def, exception } = planOn(ix, "exercise", d);
-    const r = rules(def);
-    const need = misses === 0 ? r.min : misses === 1 ? r.ret : r.restart;
-    const over = targetOverride(ix, "exercise", d);
-    const target = over || need;
-    let reason;
-    if (over) reason = `今天临时把目标调成 ${over} 分钟。`;
-    else if (misses === 0) reason = lastExcuse ? `前面是${lastExcuse}，不算漏，目标照常 ${need} 分钟。` : `目标照常 ${need} 分钟。`;
-    else if (misses === 1) reason = lastExcuse ? `之前漏了一天，之后的${lastExcuse}不计入，今天 ${need} 分钟就算接上。` : `昨天漏了一天，今天 ${need} 分钟就算接上。`;
-    else reason = `已经连续漏了 ${misses} 天${lastExcuse ? `（${lastExcuse}不计入）` : ""}，今天 ${need} 分钟重新开始。`;
+  const steps = (def, d) => recoverySteps({ ...def, floor: floor(def) }, d);
+  return walk(ix, "exercise", upTo, steps, ({ d, plan, def, exception, need }) => {
     const got = minutes.get(d) || 0;
     const excuse = exception?.kind || excused.get(d) || null;
     const each = def.windowMode === "each" && windowsOn(def, d, ix.cutoff).length > 1;
-    // Rest, pauses and unscheduled dates preserve the previous streak. A flexible
-    // weekly schedule has no individual missed days, even when the week falls short.
     let kind;
     if (plan === "none" || plan === "paused") kind = plan;
     else if (excuse) kind = "exempt";
-    else if (got >= target && (!each || evalDay(ix, "exercise", d, upTo, { target }).progress.met)) kind = "done";
-    else if (restByHard(d, r.weeklyHard)) kind = "rest";
+    else if (got >= need && (!each || evalDay(ix, "exercise", d, upTo, { target: need }).progress.met)) kind = "done";
+    else if (restByHard(d, floor(def).weeklyHard)) kind = "rest";
     else if (plan === "eligible") kind = "eligible";
     else kind = d < upTo ? "miss" : "open";
-    out.set(d, { need: target, misses, reason, minutes: got, legacyMinutes: legacy.get(d) || 0,
-      ok: kind === "done" || kind === "rest", kind, excuse });
-    if (d < upTo) {
-      if (kind === "done") { misses = 0; lastExcuse = null; }
-      else if (kind === "miss") { misses += 1; lastExcuse = null; }
-      else lastExcuse = EXC[excuse] || (kind === "rest" ? EXC.rest : kind === "paused" ? LABEL.paused : LABEL.none);
-    }
-    d = addDays(d, 1);
+    return { kind, excuse, minutes: got, legacyMinutes: legacy.get(d) || 0 };
+  });
+}
+
+/** The same walk for any tracked module, kept for the life of the index. */
+export function recoverySeries(ix, mid, upTo) {
+  const key = `${mid}|${upTo}`;
+  if (!ix.memo.has(key)) {
+    ix.memo.set(key, mid === "exercise" ? exerciseSeries(ix, upTo)
+      : walk(ix, mid, upTo, recoverySteps, ({ d, plan, def, exception, need }) => {
+        if (plan === "none" || plan === "paused") return { kind: plan };
+        if (plan === "exempt") return { kind: "exempt", excuse: exception.kind };
+        const entries = entriesOn(ix, mid, d).filter((e) => e.status !== "draft");
+        if (entries.length && tierOf(sortDay(ix, mid, def, d, entries, { target: need }))) return { kind: "done" };
+        return { kind: plan === "eligible" ? "eligible" : d < upTo ? "miss" : "open" };
+      }));
   }
-  return out;
+  return ix.memo.get(key);
 }
 
 /** Exercise for one date: the day evaluation with the floor target filled in. */
 export function evalExercise(ix, date, today, series = null) {
   const min = defAt(ix, "exercise", date).floor?.min || FLOOR_RULE.min;
-  const s = (series || exerciseSeries(ix, today > date ? today : date)).get(date) || { need: min, misses: 0, reason: `目标照常 ${min} 分钟。`, minutes: 0 };
+  const s = (series || recoverySeries(ix, "exercise", today > date ? today : date)).get(date)
+    || { need: min, full: min, misses: 0, reason: `目标照常 ${min} 分钟。`, minutes: 0 };
   const ev = evalDay(ix, "exercise", date, today, { target: s.need });
   // Legacy rows (data/floor) have no times: their minutes count as on time for their own date.
   const legacyMin = s.legacyMinutes;
@@ -573,21 +704,62 @@ export function evalExercise(ix, date, today, series = null) {
     ev.status = ev.plan;
     ev.label = null;
   }
-  return { ...ev, floor: s };
+  return { ...ev, floor: s, recovery: s };
 }
 
-/** Evaluate any tracked module on a date (exercise gets its floor target). */
-export function evaluate(ix, mid, date, today, cache = {}) {
-  if (mid === "exercise") {
-    if (!cache.series) cache.series = exerciseSeries(ix, today);
-    return evalExercise(ix, date, today, cache.series);
-  }
-  return evalDay(ix, mid, date, today);
+/**
+ * Evaluate any module on a date. A day owed after a missed one is judged by its lowered goal, and
+ * carries the walk's entry for that day as `recovery`.
+ */
+export function evaluate(ix, mid, date, today) {
+  if (mid === "exercise") return evalExercise(ix, date, today, recoverySeries(ix, mid, today));
+  const def = defAt(ix, mid, date);
+  const day = owedDaily(def) && date <= today ? recoverySeries(ix, mid, today).get(date) : null;
+  if (!day) return evalDay(ix, mid, date, today);
+  const lowered = day.misses > 0 && (day.kind === "done" || day.kind === "miss" || day.kind === "open");
+  return { ...evalDay(ix, mid, date, today, lowered ? { target: day.need } : {}), recovery: day };
+}
+
+/**
+ * The way back for one task of todayTasks, or null: { need, full, text, yesterday }.
+ * Only for days that are owed, still open, and follow a missed one.
+ */
+export function comeback(task) {
+  const { ev, def, date, section } = task;
+  const day = ev && ev.recovery;
+  if (!day || !day.misses || day.kind !== "open" || section === "done" || section === "off") return null;
+  if (def.recover === false || (section === "past" && def.strict === "strict")) return null;
+  return { need: day.need, full: day.full, misses: day.misses, text: doseText(def, day.need), yesterday: day.lastMiss === addDays(date, -1) };
+}
+
+/**
+ * Never miss twice, counted over [from, to]. `saves`: single misses followed by a done day the next
+ * time it was due. `breaches`: single misses that became two in a row. A miss whose next day is still
+ * open is in neither. `weeks`: missed days in each calendar week that had a day due. Null when no day was due.
+ */
+export function recoveryStats(ix, mid, from, to, today) {
+  const last = to < today ? to : today;
+  const days = [...recoverySeries(ix, mid, today)].filter(([d, s]) => ["done", "miss", "open"].includes(s.kind) && owedDaily(defAt(ix, mid, d)));
+  const res = { saves: 0, breaches: 0, open: 0, missed: 0, weeks: [] };
+  days.forEach(([d, s], i) => {
+    if (d < from || d > last) return;
+    const ws = weekStart(d);
+    if (res.weeks.at(-1)?.from !== ws) res.weeks.push({ from: ws, missed: 0 });
+    if (s.kind !== "miss") return;
+    res.missed += 1;
+    res.weeks.at(-1).missed += 1;
+    if (s.misses) return;                                    // not the first of a run
+    const next = days[i + 1];
+    if (!next || next[1].kind === "open") res.open += 1;
+    else if (next[1].kind === "done") res.saves += 1;
+    else res.breaches += 1;
+  });
+  return res.weeks.length ? res : null;
 }
 
 // ---------------------------------------------------------------- weeks (weekly_n and weekly goals)
 
-export function weekProgress(ix, mid, date, today, cache = {}) {
+export function weekProgress(ix, mid, date, today) {
   const ws = weekStart(date);
   const def = defAt(ix, mid, date);
   if (!def) return null;
@@ -599,7 +771,7 @@ export function weekProgress(ix, mid, date, today, cache = {}) {
   let eligible = 0;
   for (let i = 0; i < 7; i += 1) {
     const d = addDays(ws, i);
-    const ev = evaluate(ix, mid, d, today, cache);
+    const ev = evaluate(ix, mid, d, today);
     if (ev.plan === "exempt" || ev.plan === "paused") exempt += 1;
     if (ev.plan === "eligible" || ev.plan === "due") eligible += 1;
     if (ev.label) days += 1;
@@ -685,19 +857,18 @@ export const VERDICT = { yes: "符合预期", no: "不符合预期", unknown: "�
  */
 export function todayTasks(ix, now, { includeHidden = false } = {}) {
   const { ids, hidden } = homeOrder(ix);
-  const cache = {};
   const out = [];
   for (const mid of ids) {
     if (!includeHidden && hidden.has(mid)) continue;
     const date = belongDate(ix, mid, now);
     const today = logicalDate(now, ix.cutoff) > date ? logicalDate(now, ix.cutoff) : date;
-    const ev = evaluate(ix, mid, date, date, cache);
+    const ev = evaluate(ix, mid, date, date);
     const def = ev.def;
     if (!def || def.status === "archived") continue;
     const tracked = TRACKED.has(def.template || "custom");
     if (!tracked) { out.push({ mid, def, date, ev, section: "link", order: out.length }); continue; }
     let week = null;
-    if ((def.schedule || {}).kind === "weekly_n" || (def.goal || {}).kind === "weekly") week = weekProgress(ix, mid, date, today, cache);
+    if ((def.schedule || {}).kind === "weekly_n" || (def.goal || {}).kind === "weekly") week = weekProgress(ix, mid, date, today);
     if (ev.plan === "none" || ev.plan === "paused") {
       out.push({ mid, def, date, ev, week, section: "off", order: out.length });
       continue;
@@ -726,9 +897,10 @@ export function todayTasks(ix, now, { includeHidden = false } = {}) {
 /** The next moment the Today list can change by itself: a window opening or closing, or the day turning. */
 export function nextBoundary(ix, now) {
   const t = new Date(now).getTime();
+  const zone = offsetOf(now);
   let best = Infinity;
   const consider = (date, min) => {
-    const at = atMinute(date, min).getTime();
+    const at = zone === null ? atMinute(date, min).getTime() : utc(date) + (min - zone) * 60000;
     if (at > t && at < best) best = at;
   };
   for (const task of todayTasks(ix, now, { includeHidden: true })) {
@@ -746,12 +918,12 @@ export function nextBoundary(ix, now) {
  * Counts for one module over [from, to], never past `today`:
  * expected (due days, or weekly_n targets), ontime, late, backfill, missed, exempt, total amount.
  */
-export function moduleStats(ix, mid, from, to, today, cache = {}) {
+export function moduleStats(ix, mid, from, to, today) {
   const res = { expected: 0, ontime: 0, late: 0, backfill: 0, missed: 0, exempt: 0, pending: 0, total: 0, unit: "", days: [] };
   const last = to < today ? to : today;
   const weekSeen = new Set();
   for (const d of eachDay(from, last)) {
-    const ev = evaluate(ix, mid, d, today, cache);
+    const ev = evaluate(ix, mid, d, today);
     if (!ev.def) { res.days.push({ date: d, status: "none" }); continue; }
     const g = ev.def.goal || {};
     if (mid === "exercise") { res.total += ev.floor ? ev.floor.minutes : 0; res.unit = "分钟"; }
@@ -766,7 +938,7 @@ export function moduleStats(ix, mid, from, to, today, cache = {}) {
       if (weeklyN && ev.label) res[ev.label] += 1;
       if (!weekSeen.has(ws)) {
         weekSeen.add(ws);
-        const wk = weekProgress(ix, mid, d, today, cache);
+        const wk = weekProgress(ix, mid, d, today);
         // weekly_n owes N days a week; a weekly goal owes one week. Unmet weeks count as missed once over.
         if (wk) {
           const weekEnd = addDays(ws, 6);
@@ -790,11 +962,10 @@ export function moduleStats(ix, mid, from, to, today, cache = {}) {
 
 /** Every tracked module that has something to say about `date`, in home order. */
 export function journal(ix, date, today) {
-  const cache = {};
   const { ids } = homeOrder(ix);
   const out = [];
   for (const mid of ids) {
-    const ev = evaluate(ix, mid, date, today, cache);
+    const ev = evaluate(ix, mid, date, today);
     const def = ev.def;
     if (!def || !TRACKED.has(def.template || "custom")) continue;
     const legacy = mid === "exercise" ? ix.legacy.filter((r) => r.date === date) : [];
@@ -805,7 +976,7 @@ export function journal(ix, date, today) {
 }
 
 /** A calendar cell summary for a date: share of due modules met. */
-export function dayMark(ix, date, today, cache = {}) {
+export function dayMark(ix, date, today) {
   const { ids } = homeOrder(ix);
   let due = 0;
   let met = 0;
@@ -813,7 +984,7 @@ export function dayMark(ix, date, today, cache = {}) {
   for (const mid of ids) {
     const def = defAt(ix, mid, date);
     if (!def || !TRACKED.has(def.template || "custom")) continue;
-    const ev = evaluate(ix, mid, date, today, cache);
+    const ev = evaluate(ix, mid, date, today);
     if (ev.entries.length || (mid === "exercise" && ix.legacy.some((r) => r.date === date))) any = true;
     if (ev.plan === "due") { due += 1; if (ev.label || ev.status === "exempt") met += 1; }
   }
