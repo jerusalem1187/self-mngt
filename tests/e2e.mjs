@@ -13,6 +13,13 @@ async function step(scenario, fn) {
   try { await fn(); } catch (e) { check(scenario, "ran without error", false, e.stack || e.message); }
 }
 
+/** 撤销、删除 and 清空 ask first. */
+const yes = (b) => b.click('#confirm-dialog [data-act="confirm-yes"]');
+async function clearDemo(b) {
+  await more(b, "设置");
+  await b.click("#settings button", "清空演示记录");
+  await yes(b);
+}
 const card = (b, mid) => b.text(`#today [data-mid="${mid}"]`);
 const section = (b, mid) => b.eval(`(document.querySelector('#today [data-mid="${mid}"]') || {}).dataset?.section || ""`);
 async function more(b, label) {
@@ -28,7 +35,7 @@ async function at(b, now, screen = "all") {
   if (screen === "all") return allTasks(b);
   const tab = { today: "今日", todos: "待办", more: "更多" }[screen];
   if (tab) return b.click(".tabs button", tab);
-  await more(b, { calendar: "日历", stats: "统计", modules: "模块", settings: "设置" }[screen]);
+  await more(b, { calendar: "日历", stats: "统计", modules: "模块", settings: "设置", money: "账本", rules: "规则" }[screen]);
 }
 async function openAllFolds(b) {
   if (await b.text('#today [data-act="show-all"]')) await b.click('#today [data-act="show-all"]');
@@ -91,6 +98,7 @@ async function demo() {
       const exercise = await card(b, "exercise");
       check("今日", "quick exercise updates the full schedule", /[1-9]\d* \/ 10/.test(exercise), exercise);
       await b.click('#today [data-mid="exercise"] [data-act="undo"]');
+      await yes(b);
     });
 
     await step("终端配色", async () => {
@@ -123,8 +131,7 @@ async function demo() {
       await at(b, "2026-11-26T18:00", "today");
       await b.click('#today [data-act="quick-exercise"]');
       check("分时锻炼", "second window completes the day", /已达标/.test(await card(b, "exercise")));
-      await more(b, "设置");
-      await b.click("#settings button", "清空演示记录");
+      await clearDemo(b);
     });
 
     // ---------------- 2. 锻炼
@@ -132,21 +139,24 @@ async function demo() {
       await at(b, "2026-11-26T09:00");
       let t = await card(b, "exercise");
       check("2 锻炼", "missed one day (11-25): target 10 with the reason", /今天目标 10 分钟/.test(t) && /昨天漏了一天/.test(t), t);
-      await b.click('#today [data-act="ex-5"]'); await sleep(1700);
-      await b.click('#today [data-act="ex-5"]');
+      await b.eval(`document.querySelector('#today [data-act="ex-5"]').click(); document.querySelector('#today [data-act="ex-5"]').click()`);
       await openAllFolds(b);
       t = await card(b, "exercise");
-      check("2 锻炼", "5 + 5 accumulate to 10 / 10 and move to 已完成", /10 \/ 10/.test(t) && (await section(b, "exercise")) === "done", t);
+      check("2 锻炼", "two quick taps on 5 are both kept: 10 / 10, moved to 已完成", /10 \/ 10/.test(t) && (await section(b, "exercise")) === "done", t);
       await more(b, "日历");
       let j = await journal(b, "exercise");
       check("2 锻炼", "today's journal lists both entries and the total", (j.match(/5 分钟/g) || []).length >= 2 && /10\s*分钟合计/.test(j), j);
       await b.click('#calendar .jmod[data-mid="exercise"] [data-act="undo"]');
+      await b.click('#confirm-dialog [data-act="confirm-no"]');
+      check("2 锻炼", "undo asks first; 取消 keeps the entry", /10\s*分钟合计/.test(await journal(b, "exercise")), await journal(b, "exercise"));
+      await b.click('#calendar .jmod[data-mid="exercise"] [data-act="undo"]');
+      await yes(b);
       j = await journal(b, "exercise");
       await allTasks(b);
       t = await card(b, "exercise");
       check("2 锻炼", "undo: journal and home both back to 5", /5\s*分钟合计/.test(j) && /5 \/ 10/.test(t), `${j} || ${t}`);
       // Two missed days.
-      await more(b, "设置"); await b.click("#settings button", "清空演示记录");
+      await clearDemo(b);
       await at(b, "2026-11-27T09:00");
       t = await card(b, "exercise");
       check("2 锻炼", "missed 11-25 and 11-26: target 5, 连续漏了 2 天", /今天目标 5 分钟/.test(t) && /连续漏了 2 天/.test(t), t);
@@ -160,7 +170,7 @@ async function demo() {
       await at(b, "2026-11-27T09:00");
       t = await card(b, "exercise");
       check("2 锻炼", "after the rest day the target stays 10 (rest does not count as a miss)", /今天目标 10 分钟/.test(t) && /计划休息/.test(t), t);
-      await more(b, "设置"); await b.click("#settings button", "清空演示记录");
+      await clearDemo(b);
     });
 
     // ---------------- 1. 阅读
@@ -200,6 +210,9 @@ async function demo() {
       let t = await card(b, "market");
       check("3 复盘", "Saturday 01:00: Friday's review is open (15:30–次日 02:00, time left)", (await section(b, "market")) === "now" && /次日 02:00/.test(t) && /还剩/.test(t), t);
       await b.click('#today [data-act="form-market"]');
+      const easy = await b.text("#form");
+      check("3 复盘", "Thursday was missed: the form opens on 极简 and says why", /写「极简」就算接上/.test(easy) && !/市场事实/.test(easy), easy);
+      await b.choose("#form", "记录深度", "标准");
       await b.choose("#form", "市场状态", "震荡");
       await b.choose("#form", "执行纪律", "今天无交易");
       await b.type("#f-obs", "无交易，也复盘：量能萎缩, 先等。");
@@ -308,7 +321,7 @@ async function demo() {
 
     // ---------------- layout
     await step("layout", async () => {
-      for (const s of ["today", "all", "todos", "more", "calendar", "stats", "modules", "settings"]) {
+      for (const s of ["today", "all", "todos", "more", "calendar", "stats", "modules", "settings", "money", "rules"]) {
         await at(b, "2026-11-26T09:00", s);
         const screen = s === "all" ? "today" : s;
         const [width, content] = await b.eval(`(() => { const el = document.getElementById(${JSON.stringify(screen)}); return [el.clientWidth, el.scrollWidth]; })()`);
@@ -369,7 +382,7 @@ async function live() {
       // Keep the mocked repository's clock in the same month as its 2026 fixtures.
       const iso = "2026-12-17";
       await b.send("Page.addScriptToEvaluateOnNewDocument", { source: `{
-        const offset = Date.parse("${iso}T16:30:00+08:00") - Date.now();
+        const offset = Date.parse("${iso}T16:30:00") - Date.now();
         window.Date = class extends Date {
           static now() { return super.now() + offset; }
           constructor(...args) { super(...(args.length ? args : [Date.now()])); }
@@ -390,6 +403,7 @@ async function live() {
       await b.eval(`window.dispatchEvent(new Event("offline"))`);
       await gotoMonth(b, iso);
       await b.click('#calendar [data-act="j-add-market"]');
+      await b.choose("#form", "记录深度", "标准");
       await b.choose("#form", "市场状态", "弱势");
       await b.choose("#form", "执行纪律", "守住了");
       const obs = "离线写的，有逗号, 也有，中文逗号\n第二行\n第三行 \"引号\"";
@@ -429,6 +443,7 @@ async function live() {
         await b.click('#today [data-act="ex-5"]');
         await openAllFolds(b);
         await b.click('#today [data-mid="exercise"] [data-act="undo"]');
+        await yes(b);
         await b.click(".tabs button", "待办");
         await b.click('#todos [data-act="new-todo"]');
         await b.type("#todo-title", "清单同步样例");
@@ -455,14 +470,33 @@ async function live() {
         todoCount === 1 && Boolean(await card(b, "exercise")) &&
         await b.eval('!document.querySelector(\'#today [data-mid="exercise"] [data-act="undo"]\')'));
     });
+    await step("上传中撤销", async () => {
+      const pledge = '#today [data-pledge="sample_reading"]';
+      await allTasks(b);
+      let release;
+      holdPut = new Promise((resolve) => { release = resolve; });
+      try {
+        await b.click('#today [data-act="pledge-sample_reading-done-20"]');
+        await b.click(`${pledge} [data-act="undo"]`);
+        check("上传中撤销", "a row on its way cannot be taken back, and the screen says so", /现在撤不了/.test(await b.text("#confirm-dialog")), await b.text("#confirm-dialog"));
+        await b.click('#confirm-dialog [data-act="confirm-yes"]');
+      } finally {
+        holdPut = null;
+        release();
+      }
+      await b.wait('document.getElementById("sync-chip").hidden');
+      const written = (files.get("data/pledges/2026.csv") || "").split("\n").filter((l) => l.includes(",sample_reading,done,20,")).length;
+      const shown = ((await b.text(`${pledge} .entries`)).match(/20 分钟/g) || []).length;
+      check("上传中撤销", "the file and the phone agree: one entry", written === 1 && shown === 1, `${written} written, ${shown} shown`);
+    });
     check("console", "no script errors in the live run", !b.errors.filter((e) => !/net::ERR_INTERNET_DISCONNECTED|Failed to load resource/.test(e)).length, b.errors.join(" | "));
   } finally {
     await b.close();
   }
 }
 
-await demo();
-await live();
+// Two browsers with their own ports and profiles: neither waits for the other.
+await Promise.all([demo(), live()]);
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length} passed, ${failed.length} failed`);
 process.exit(failed.length ? 1 : 0);

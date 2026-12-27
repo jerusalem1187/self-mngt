@@ -1,0 +1,69 @@
+{
+  "sample": true,
+  "note": "示例数据，不是真实规则。格式与私有仓库的 out/rules.json 相同。",
+  "updated": "2026-11-26",
+  "count": 5,
+  "items": [
+    {
+      "id": "demo_move",
+      "title": "每天动一动（示例）",
+      "rule": "每天达到「锻炼」里当天的目标。",
+      "ask": "今天动够了吗？",
+      "conditional": false,
+      "action": "明早出门提前一站下车，走过去。",
+      "reflection": "reflections/<example-move>.md",
+      "mottos": [],
+      "tracked_by": "exercise"
+    },
+    {
+      "id": "demo_water",
+      "title": "上午两杯水（示例）",
+      "rule": "中午 12 点前喝完两杯水。",
+      "ask": "中午前喝完两杯水了吗？",
+      "conditional": false,
+      "action": "今晚把杯子装满，放在电脑旁边。",
+      "reflection": "reflections/<example-water>.md",
+      "mottos": [],
+      "tracked_by": ""
+    },
+    {
+      "id": "demo_desk",
+      "title": "收工先收桌面（示例）",
+      "rule": "离开前花两分钟把桌面清空。",
+      "ask": "收工前把桌面清空了吗？",
+      "conditional": false,
+      "action": "明天 17:50 设一个闹钟，响了就先收桌面。",
+      "reflection": "reflections/<example-desk>.md",
+      "mottos": [],
+      "tracked_by": ""
+    },
+    {
+      "id": "demo_meeting",
+      "title": "开会先写目的（示例）",
+      "rule": "开会前写下一句：这次要定下什么。",
+      "ask": "开会前写下要定的事了吗？",
+      "conditional": true,
+      "action": "把下一场会的目的写进日程标题。",
+      "reflection": "reflections/<example-meeting>.md",
+      "mottos": [],
+      "tracked_by": ""
+    },
+    {
+      "id": "demo_wait",
+      "title": "大件等一晚（示例）",
+      "rule": "超过 300 元的东西，加进购物车后等到第二天再买。",
+      "ask": "买大件前等了一晚吗？",
+      "conditional": true,
+      "action": "把购物软件的免密支付关掉。",
+      "reflection": "reflections/<example-wait>.md",
+      "mottos": [],
+      "tracked_by": ""
+    }
+  ],
+  "tags": [
+    { "id": "rushed", "label": "赶时间", "action": "明天把这件事提前 15 分钟。", "reflection": "", "mottos": [] },
+    { "id": "low_energy", "label": "没力气", "action": "明天只做最小的一步。", "reflection": "", "mottos": [] },
+    { "id": "slipped", "label": "没想起来", "action": "把提示贴在当天一定会看到的地方。", "reflection": "", "mottos": [] },
+    { "id": "interrupted", "label": "被打断", "action": "写下停在哪一步，回来先看这句。", "reflection": "", "mottos": [] }
+  ]
+}

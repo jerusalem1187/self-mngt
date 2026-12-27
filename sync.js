@@ -5,9 +5,11 @@
 // - API below is the only network host in the whole app.
 // - The token is sent only in the Authorization header to that host. It is never put in a URL,
 //   a commit message, an error message, the pending queue or its export.
-// - Every row has a uuid id; a row whose id is already in the file is skipped, so retries and
-//   repeated taps never write twice.
+// - Every row has a uuid id; a row whose id is already in the file is skipped, so a retry never
+//   writes twice. Two taps are two rows with two ids: both count (see Queue.add).
+import { isIsoDate } from "./core.js";
 
+export { logicalDate } from "./core.js";
 export const API = "https://api.github.com";
 export const SRC = "app";
 
@@ -16,11 +18,16 @@ export const SCHEMAS = {"floor": ["date", "kind", "minutes", "src", "id"], "chec
 export const ENUMS = {"floor.kind": ["move", "hard", "bed", "sick", "travel"], "checks.kept": ["y", "n", "na"], "recall.result": ["y", "n"], "estimates.event": ["est", "done"], "pledges.event": ["done", "skip", "pause", "resume"]};
 
 // V2 records are JSON objects, one per line. Definitions and one-off tasks span years,
-// so modules.jsonl and todos.jsonl are read independently of the yearly journals.
+// so modules.jsonl and todos.jsonl are read independently of the yearly journals. Income and
+// expense entries have their own yearly file, so they can be kept or removed without the journal.
 // JSON escapes commas, quotes and newlines, so review text keeps its punctuation and line breaks
 // without the CSV restrictions above. The id rule is the same: a known id is never written twice.
 export const V2 = "v2";
-export const V2_TYPES = ["module", "layout", "entry", "void", "exception", "summary", "todo"];
+/** The first year that has files. Nothing older is ever read back, so nothing older may be written. */
+export const FIRST_YEAR = 2026;
+export const V2_TYPES = ["module", "layout", "entry", "void", "exception", "summary", "todo", "money"];
+/** An amount is text with at most two decimals ("35.50"), so no sum ever goes through binary fractions. */
+export const AMOUNT = /^(?:0|[1-9]\d{0,8})(?:\.\d{1,2})?$/;
 const V2_MAX = 20000;                          // characters per record
 
 const QUEUE_KEY = "lifesci.queue.v1";
@@ -57,19 +64,6 @@ export function b64decodeUtf8(b64) {
   return new TextDecoder("utf-8").decode(bytes);
 }
 
-/** The logical day: before the cutoff hour an entry still belongs to the previous date. */
-export function logicalDate(now = new Date(), cutoffHour = 4) {
-  const d = new Date(now.getTime() - cutoffHour * 3600 * 1000);
-  const p = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
-
-function isIsoDate(s) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
-  const d = new Date(`${s}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
-}
-
 /** Strict writer for one V2 record. */
 export function validateRecord(row) {
   if (!row || typeof row !== "object") return "not an object";
@@ -78,6 +72,16 @@ export function validateRecord(row) {
   if (!isIsoDate(String(row.date || ""))) return "bad date";
   if ((row.type === "entry" || row.type === "module") && !/^[a-z0-9_-]{1,40}$/.test(String(row.mid || ""))) return "bad module id";
   if (row.type === "void" && !row.target) return "missing target";
+  if (row.type === "money") {
+    if (row.mid !== "money" || typeof row.tid !== "string" || !/^[\w-]{6,64}$/.test(row.tid)) return "bad money id";
+    if (!Number.isSafeInteger(row.rev) || row.rev < 1 || typeof row.deleted !== "boolean") return "bad money revision";
+    if (typeof row.rec !== "string" || !Number.isFinite(Date.parse(row.rec))) return "bad money timestamp";
+    if (Number(row.date.slice(0, 4)) < FIRST_YEAR) return "bad date";
+    if (row.kind !== "out" && row.kind !== "in") return "bad money kind";
+    if (typeof row.amount !== "string" || !AMOUNT.test(row.amount) || !(Number(row.amount) > 0)) return "bad amount";
+    if (typeof row.category !== "string" || !row.category.trim() || row.category.length > 20) return "bad category";
+    if (typeof row.note !== "string") return "bad note";
+  }
   if (row.type === "todo") {
     if (row.mid !== "todo" || typeof row.tid !== "string" || !/^[\w-]{6,64}$/.test(row.tid)) return "bad task id";
     if (!Number.isSafeInteger(row.rev) || row.rev < 1 || typeof row.deleted !== "boolean") return "bad task revision";
@@ -126,6 +130,7 @@ export function rowToLine(ledger, row) {
 export function ledgerPath(ledger, date, row = null) {
   if (ledger === V2) {
     if (row?.type === "todo") return "data/v2/todos.jsonl";
+    if (row?.type === "money") return `data/v2/money-${String(date).slice(0, 4)}.jsonl`;
     if (row?.type === "module" || row?.type === "layout") return "data/v2/modules.jsonl";
     return `data/v2/${String(date).slice(0, 4)}.jsonl`;
   }
@@ -221,8 +226,8 @@ export function appendRows(text, ledger, rows) {
 export function commitMessage(ledger, rows) {
   const r = rows[0];
   if (ledger === V2) {
-    // Kinds and module ids only: never any text the user typed.
-    const head = ["app: v2", r.type, r.type !== "todo" && /^[a-z0-9_-]+$/.test(String(r.mid || "")) ? r.mid : "", r.type === "exception" ? r.kind : ""]
+    // Kinds and module ids only: never any text the user typed, and never an amount.
+    const head = ["app: v2", r.type, r.mid !== r.type && /^[a-z0-9_-]+$/.test(String(r.mid || "")) ? r.mid : "", r.type === "exception" ? r.kind : ""]
       .filter(Boolean).join(" ");
     return rows.length > 1 ? `${head} (+${rows.length - 1})` : head;
   }
@@ -358,6 +363,19 @@ export async function fetchState(gh, path) {
 
 // ---------------------------------------------------------------- pending queue (localStorage)
 
+/** Does this row add to a total or carry its own revision? Then a second one is never a repeat. */
+function adds(ledger, row) {
+  if (ledger === V2) return ["entry", "money", "todo"].includes(row.type);
+  return ledger === "pledges" && row.event === "done";
+}
+
+/** Equal in everything but the id and the time it was typed. */
+function sameContent(ledger, a, b) {
+  if (ledger !== V2) return SCHEMAS[ledger].every((c) => c === "id" || String(a[c] ?? "") === String(b[c] ?? ""));
+  const strip = (r) => JSON.stringify({ ...r, id: "", rec: "" });
+  return strip(a) === strip(b);
+}
+
 /**
  * Rows waiting to be written, plus rows written recently that the next state rebuild has not
  * picked up yet. localStorage is used on purpose: writes are synchronous (two fast taps cannot
@@ -369,6 +387,8 @@ export class Queue {
     this.storage = storage;
     this.key = key;
     this.recentKey = recentKey;
+    /** Ids of the rows a running flush() has picked up: they may be in the repository already. */
+    this.sending = new Set();
   }
 
   read(key) {
@@ -384,21 +404,22 @@ export class Queue {
   recent() { return this.read(this.recentKey); }
 
   /**
-   * Add a row. Returns { added, item }. A row with a known id is ignored; so is a second identical
-   * row (same ledger and fields, different id) queued within `dedupeMs`, which is what a double tap makes.
+   * Add a row. Returns { added, item }. A row whose id is already queued is ignored: that is a retry.
+   * Every tap makes a new id, so tapping "5 分钟" twice records ten minutes, however fast the taps were.
+   *
+   * Only a row that says nothing new is folded into the one before it: the same setting, answer, day off or
+   * undo, straight after itself and within `dedupeMs`. It is compared with the last row alone, because
+   * hide, show, hide is three steps and the third one matters.
    */
   add(ledger, row, { now = new Date(), dedupeMs = 3000 } = {}) {
     const err = validateRow(ledger, row);
     if (err) throw new SyncError("invalid", `${ledger}: ${err}`);
     const items = this.all();
-    const strip = (r) => JSON.stringify({ ...r, id: "", rec: "", rec0: "", at: "" });
-    const same = ledger === V2 ? (a, b) => strip(a) === strip(b)
-      : (a, b) => SCHEMAS[ledger].every((c) => c === "id" || String(a[c] ?? "") === String(b[c] ?? ""));
-    for (const it of items) {
-      if (it.row.id === row.id) return { added: false, item: it };
-      if (it.ledger === ledger && same(it.row, row) && now.getTime() - Date.parse(it.queued_at) < (ledger === V2 ? Math.min(dedupeMs, 1500) : dedupeMs)) {
-        return { added: false, item: it };
-      }
+    const known = items.find((it) => it.row.id === row.id);
+    if (known) return { added: false, item: known };
+    const last = items.filter((it) => it.ledger === ledger).at(-1);
+    if (last && !adds(ledger, row) && sameContent(ledger, last.row, row) && now.getTime() - Date.parse(last.queued_at) < dedupeMs) {
+      return { added: false, item: last };
     }
     const item = { ledger, row: { ...row }, queued_at: now.toISOString(), tries: 0, error: "" };
     items.push(item);
@@ -426,22 +447,28 @@ export class Queue {
     this.storage.setItem(this.recentKey, JSON.stringify(this.recent().concat(done).slice(-200)));
   }
 
-  /** Drop "sent" rows that the state file (built at builtAt) must already contain. V2 rows stay until seen in their file. */
+  /**
+   * Drop "sent" rows that the state file (built at builtAt) must already contain. V2 rows and rule
+   * checks are read from their own files, so they stay until they were seen there.
+   */
   pruneRecent(builtAt) {
     const t = Date.parse(builtAt);
     if (Number.isNaN(t)) return;
-    this.storage.setItem(this.recentKey, JSON.stringify(this.recent().filter((it) => it.ledger === V2 || Date.parse(it.synced_at) >= t)));
+    const own = new Set([V2, "checks"]);
+    this.storage.setItem(this.recentKey, JSON.stringify(this.recent().filter((it) => own.has(it.ledger) || Date.parse(it.synced_at) >= t)));
   }
 
-  /** Drop "sent" V2 rows whose ids were read back from the repository. */
+  /** Drop "sent" rows whose ids were read back from the repository. */
   dropRecent(ids) {
     const seen = ids instanceof Set ? ids : new Set(ids);
-    const keep = this.recent().filter((it) => !(it.ledger === V2 && seen.has(it.row.id)));
+    const keep = this.recent().filter((it) => !seen.has(it.row.id));
     this.storage.setItem(this.recentKey, JSON.stringify(keep));
   }
 
+  /** Forget everything, except the rows that are being written at this moment. */
   clear() {
-    this.storage.removeItem(this.key);
+    const left = this.all().filter((it) => this.sending.has(it.row.id));
+    if (left.length) this.storage.setItem(this.key, JSON.stringify(left)); else this.storage.removeItem(this.key);
     this.storage.removeItem(this.recentKey);
   }
 
@@ -488,7 +515,8 @@ export function localOverlay(queue, today) {
     const list = out.pledges[it.row.module_id] || (out.pledges[it.row.module_id] = []);
     list.push({ event: it.row.event, amount: it.row.amount, date: it.row.date, id: it.row.id, status: it.status });
   }
-  for (const it of pending.concat(sent)) {
+  // Oldest first here too: an answer changed after the first one was sent must win.
+  for (const it of sent.concat(pending)) {
     if (it.row.date !== today) continue;
     if (it.ledger === "floor") out.floor.push({ kind: it.row.kind, minutes: it.row.minutes, id: it.row.id, status: it.status });
     if (it.ledger === "recall") out.recall[it.row.card_id] = { result: it.row.result, status: it.status };
@@ -513,6 +541,7 @@ export async function flush(gh, queue, opts = {}) {
       const path = ledgerPath(it.ledger, it.row.date, it.row);
       if (!groups.has(path)) groups.set(path, { ledger: it.ledger, rows: [] });
       groups.get(path).rows.push(it.row);
+      queue.sending.add(it.row.id);
     }
     for (const { ledger, rows } of groups.values()) {
       const ids = rows.map((r) => r.id);
@@ -531,6 +560,7 @@ export async function flush(gh, queue, opts = {}) {
     }
     return summary;
   } finally {
+    queue.sending.clear();
     busy.delete(queue);
   }
 }

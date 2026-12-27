@@ -44,7 +44,7 @@ function editTodo(ctx, item = null) {
   const footer = h("div", { class: "duo" }, button("cancel-todo", "取消", close), submitButton);
   function confirmDelete() {
     fill(footer, button("cancel-delete", "取消", close),
-      button("confirm-delete", "确认删除", () => save({ deleted: true }), "btn todo-danger"));
+      button("confirm-delete", "确认删除", () => save({ deleted: true }), "btn danger"));
     error.textContent = "删除后，清单和手记都将移除这项待办。";
     footer.querySelector("button").focus();
   }

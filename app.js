@@ -4,22 +4,26 @@
 //         keys for the queue, drafts and cache. Nothing is ever sent.
 //   live  owner, repo and token are set. Reads the private repo, appends rows to its ledgers through
 //         sync.js. Schedules and progress are computed here, so an old state file does not stop logging.
-import { GitHub, Queue, SyncError, SRC, V2, fetchState, flush, localOverlay, uuid } from "./sync.js";
+import { FIRST_YEAR, GitHub, Queue, SyncError, SRC, V2, fetchState, flush, localOverlay, uuid } from "./sync.js";
 import * as ui from "./uistate.js";
 import * as C from "./core.js";
 import { Store, readRemote } from "./store2.js";
 import { todoList } from "./todos.js";
 import { renderTodos } from "./todo-ui.js";
+import { moneyList } from "./money.js";
+import { renderMoney } from "./money-ui.js";
+import { RULES_PATH, parseRules, rulesModel, rulesOfState } from "./rules.js";
+import { calendarText, reminderEvents } from "./ics.js";
+import { confirmBox } from "./dialog.js";
 import { renderRecall, renderRules, renderBoard, renderSettings } from "./views.js";
 import { renderToday, renderCalendar, renderStats, renderModules, renderForm, renderEditor } from "./pages.js";
 
-export const APP_VERSION = "0.4.1";
+export const APP_VERSION = "0.5.0";
 
-const K = { settings: "lifesci.settings.v1", token: "lifesci.token.v1", state: "lifesci.state.v1", last: "lifesci.lastsync.v1", mottos: "lifesci.mottos.v1" };
+const K = { settings: "lifesci.settings.v1", token: "lifesci.token.v1", state: "lifesci.state.v1", last: "lifesci.lastsync.v1", mottos: "lifesci.mottos.v1", rules: "lifesci.rules.v1" };
 const VIEW_KEY = "lifesci.view.v1";                 // sessionStorage: which form or date is open (never the token)
 const MOTTOS_PATH = "out/mottos.json";
-const FIRST_YEAR = 2026;
-const SCREENS = ["today", "todos", "more", "calendar", "stats", "modules", "settings", "recall", "rules", "board", "form", "editor"];
+const SCREENS = ["today", "todos", "money", "more", "calendar", "stats", "modules", "settings", "recall", "rules", "board", "form", "editor"];
 const ERR = {
   auth: "Token 无效，或没有这个仓库的读写权限。",
   network: "暂时没网，记录已先存在本机。",
@@ -45,6 +49,7 @@ const app = {
   settings: readJson(K.settings, { owner: "", repo: "", branch: "main", statePath: "out/state.json" }),
   state: null,
   mottos: null,
+  rules: null,                    // out/rules.json, parsed; null while the repository has none
   queue: null,
   v2: null,
   ix: null,
@@ -114,12 +119,15 @@ function nowText() {
 
 function context() {
   const day = today();
+  const at = now();
   return {
-    state: app.state, mode: app.mode, today: day, now: now(), stale: app.state.today !== day,
+    state: app.state, mode: app.mode, today: day, now: at, stale: app.state.today !== day,
     overlay: localOverlay(app.queue, day), settings: { ...app.settings, hasToken: Boolean(token()) },
     status: app.status, actions, version: APP_VERSION, cacheVersion: app.cacheVersion,
     mottos: app.mode === "live" ? app.mottos : null,
-    ix: app.ix, store: app.v2, todos: todoList(app.ix), tone: document.documentElement.dataset.tone,
+    ix: app.ix, store: app.v2, todos: todoList(app.ix), money: moneyList(app.ix), tone: document.documentElement.dataset.tone,
+    rules: rulesModel(app.rules || rulesOfState(app.state), app.v2.checks(), { ix: app.ix, today: day }),
+    reminders: reminderEvents(app.ix, at),
     ui: { ...app.ui, demoNow: new URLSearchParams(window.location.search).has("now") },
   };
 }
@@ -138,6 +146,8 @@ function render(force = []) {
   keeper.keep(() => {
     renderToday($("today"), ctx);
     renderTodos($("todos"), ctx);
+    // A background update must not close the keyboard of someone typing in the search box.
+    if (force.includes("money") || document.activeElement !== $("money-text")) renderMoney($("money"), ctx);
     renderCalendar($("calendar"), ctx);
     renderStats($("stats"), ctx);
     renderModules($("modules"), ctx);
@@ -221,7 +231,9 @@ async function loadDemoV2() {
   const res = await fetch("demo-v2.json", { cache: "no-store" });
   if (!res.ok) throw new Error("demo records missing");
   const data = await res.json();
-  app.v2.setBase(data.records || [], data.legacy || []);
+  app.v2.setBase(data.records || [], data.legacy || [], data.checks || []);
+  const rules = await fetch("demo-rules.json", { cache: "no-store" });
+  app.rules = rules.ok ? parseRules(await rules.json()) : null;
 }
 
 /** Live mode with nothing readable yet: logging still works, every derived part is empty. */
@@ -248,30 +260,48 @@ function useState(state) {
   app.queue.pruneRecent(state.built_at);
 }
 
-async function refreshMottos() {
-  // 格言正文只在私有仓库。演示模式不读、不缓存，避免示例页带上真实内容。
-  if (app.mode !== "live") { app.mottos = null; return; }
+/**
+ * A JSON file of the private repository, with a copy on this device for offline starts: its content now, null
+ * when there is no such file, or the copy when it cannot be read. `undefined` when the token was cleared or
+ * another repository chosen while waiting: that answer must be neither kept nor shown.
+ */
+async function readPrivate(path, key, valid) {
+  const target = app.v2;
   try {
-    const file = await client().getFile(MOTTOS_PATH);
-    if (!file.exists) { app.mottos = null; return; }
-    const data = JSON.parse(file.text);
-    if (!data || !Array.isArray(data.items)) throw new Error("bad mottos");
-    app.mottos = data;
-    store.setItem(K.mottos, JSON.stringify(data));
+    const file = await client().getFile(path);
+    if (app.v2 !== target) return undefined;
+    const data = file.exists ? JSON.parse(file.text) : null;
+    if (data && !valid(data)) throw new Error(`unexpected ${path}`);
+    if (!data) store.removeItem(key);
+    else try { store.setItem(key, file.text); } catch (e) { /* storage full: memory only */ }
+    return data;
   } catch (e) {
-    const cached = readJson(K.mottos, null);
-    app.mottos = cached && Array.isArray(cached.items) ? cached : null;
+    if (app.v2 !== target) return undefined;
+    const copy = readJson(key, null);
+    return copy && valid(copy) ? copy : null;
   }
 }
 
-/** V2 records and the old exercise ledger, straight from the repository. A failure keeps the cache. */
+/** 格言正文只在私有仓库。演示模式不读、不缓存，避免示例页带上真实内容。 */
+async function refreshMottos() {
+  const data = await readPrivate(MOTTOS_PATH, K.mottos, (d) => Array.isArray(d.items));
+  if (data !== undefined) app.mottos = data;
+}
+
+/** The rules are private too: demo mode uses the invented ones in demo-rules.json (loadDemoV2). */
+async function refreshRules() {
+  const data = await readPrivate(RULES_PATH, K.rules, parseRules);
+  if (data !== undefined) app.rules = parseRules(data);
+}
+
+/** V2 records, the old exercise ledger and the rule checks, straight from the repository. A failure keeps the cache. */
 async function refreshV2() {
   if (app.mode !== "live") return;
   const target = app.v2;
   const read = ++readSequence;
   try {
     const res = await readRemote(client(), FIRST_YEAR, Math.max(FIRST_YEAR, new Date().getFullYear()));
-    if (app.v2 === target && read === readSequence) target.setBase(res.records, res.legacy);
+    if (app.v2 === target && read === readSequence) target.setBase(res.records, res.legacy, res.checks);
   } catch (e) {
     if (app.v2 !== target || read !== readSequence) return;
     app.status.lastResult = `${ERR[e instanceof SyncError ? e.kind : "http"] || ERR.http}（记录用的是本机缓存）`;
@@ -281,15 +311,17 @@ let readSequence = 0;
 
 async function refreshState() {
   if (app.mode === "demo") { useState(await loadDemoState()); await loadDemoV2(); app.mottos = null; return; }
-  const v2 = refreshV2();
+  // None of these needs the state file, so a repository without one still gets its rules and mottos.
+  const target = app.v2;
+  const rest = Promise.all([refreshV2(), refreshRules(), refreshMottos()]);
   try {
     const state = await fetchState(client(), app.settings.statePath);
+    if (app.v2 !== target) return;
     useState(state);
     store.setItem(K.state, JSON.stringify(state));
   } finally {
-    await v2;
+    await rest;
   }
-  await refreshMottos();
 }
 
 async function syncNow(manual = false) {
@@ -340,10 +372,10 @@ function newRecord(type, fields) {
   return record;
 }
 
-/** Queue one V2 record (it survives anything from here on), then try to send it. */
-function put(record, message = "") {
+/** Queue one V2 record, or several that belong together (they survive anything from here on), then try to send them. */
+function put(records, message = "") {
   try {
-    app.queue.add(V2, record);
+    for (const r of [].concat(records)) app.queue.add(V2, r);
   } catch (e) {
     say(ERR.invalid);
     return false;
@@ -352,6 +384,18 @@ function put(record, message = "") {
   render();
   syncNow();
   return true;
+}
+
+/** Save a small text file through the browser's own download. Nothing leaves the device. */
+function download(name, type, text) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  body.append(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
 function clean(values) {
@@ -412,17 +456,46 @@ const actions = {
     syncNow();
   },
 
+  /** `item` is the entry being changed, or null for a new one. False when it changed meanwhile or could not be stored. */
+  saveMoney(item, changes) {
+    if (item && !moneyList(app.ix).some((r) => r.id === item.id)) return false;
+    const { tid = uuid(), rev = 0, kind, amount, category, date, note = "" } = item || {};
+    const snapshot = (over) => newRecord("money", { mid: "money", tid, rev: rev + 1, kind, amount, category, date, note, deleted: false,
+      ...(item ? { rec0: item.rec0 || item.rec } : {}), ...over });
+    const next = snapshot(changes);
+    // Each year has its own file. An entry moved to another year is marked as deleted in the old file and goes on
+    // in the other one as the later version: each file alone is right, and so are both together, whatever a
+    // second device did to the entry meanwhile.
+    if (item && next.date.slice(0, 4) !== date.slice(0, 4)) {
+      return put([{ ...next, rev: rev + 2 }, snapshot({ deleted: true })]);
+    }
+    return put(next);
+  },
+
   /** Only rows that have not been sent can be taken back; the ledgers are append-only. */
-  undo(id) {
-    app.queue.remove([id]);
+  async undo(id, what = "这条记录") {
+    const late = () => app.queue.sending.has(id) || !app.queue.all().some((it) => it.row.id === id);
+    const ask = () => confirmBox({ title: "撤销这条记录？", body: `${what}。还没同步，撤销后就没有了。`, ok: "撤销" });
+    if (!late() && !await ask()) return;
+    // The upload may have started, or finished, while the question was open.
+    if (late()) await confirmBox({ title: "现在撤不了", body: `${what}。它正在上传，或者已经写进仓库。`, ok: "知道了", cancel: "" });
+    else app.queue.remove([id]);
     render();
   },
 
   /** In live mode even a pending row may already be in flight, or its PUT response lost. */
-  undoRecord(id) {
-    if (app.mode === "demo" && app.queue.all().some((it) => it.row.id === id)) { app.queue.remove([id]); render(); return; }
+  async undoRecord(id, what = "这条记录") {
     const target = app.ix.byId.get(id) || app.ix.legacy.find((r) => r.id === id);
-    put(newRecord("void", { target: id, date: (target && target.date) || today() }), "已撤销。");
+    const before = target && app.ix.byId.get(target.replaces);
+    // A correction that is still waiting can be taken back alone. Once it is in, deleting means every version.
+    const step = Boolean(before) && app.v2.status(id) === "pending";
+    const kept = app.mode === "demo" ? "这是演示记录，只在本机。" : "进度和统计会重新计算；原来那一行仍留在私有仓库里，只标成已撤销。";
+    if (!await confirmBox(step ? { title: "撤销这次修改？", body: `${what}。会回到修改前的那一版。`, ok: "撤销" }
+      : { title: "删除这条记录？", body: `${what}。${kept}`, ok: "删除" })) return;
+    if (app.mode === "demo" && app.queue.all().some((it) => it.row.id === id)) { app.queue.remove([id]); render(); return; }
+    const ids = new Set([id]);
+    for (let r = before; !step && r && !ids.has(r.id); r = app.ix.byId.get(r.replaces)) ids.add(r.id);
+    put([...ids].map((one) => newRecord("void", { target: one, date: (target && target.date) || today() })), "已撤销。");
   },
 
   addExercise(date, minutes, win) {
@@ -464,7 +537,10 @@ const actions = {
 
   rerender(screen) { render([screen]); },
 
-  setUi(patch) { Object.assign(app.ui, patch); saveView(); render(); },
+  setUi(patch) { actions.keepUi(patch); render(["money"]); },
+
+  /** Remember a choice without drawing the screens again (the caller already did its part). */
+  keepUi(patch) { Object.assign(app.ui, patch); saveView(); },
 
   pickDate(date) { app.ui.calDate = date; app.ui.calMonth = date; saveView(); render(); },
 
@@ -491,14 +567,15 @@ const actions = {
       render(["form"]);
       return;
     }
-    const at = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(work.at || "") ? new Date(`${work.at.slice(0, 16)}:00`) : now();
-    if (at.getTime() > now().getTime() + 60000) {
+    const old = f.editId ? app.ix.byId.get(f.editId) : null;
+    // A correction stays on the clock the entry was made on, wherever the phone is now.
+    const at = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(work.at || "") ? C.stampAt(work.at.slice(0, 16), old && old.at) : C.isoLocal(now());
+    if (C.instant(at) > now().getTime() + 60000) {
       app.ui.formMsg = "活动时间不能晚于现在。";
       render(["form"]);
       return;
     }
-    const old = f.editId ? app.ix.byId.get(f.editId) : null;
-    const rec = newRecord("entry", { mid: f.mid, date: f.date, at: C.isoLocal(at), values: clean(work.values) });
+    const rec = newRecord("entry", { mid: f.mid, date: f.date, at, values: clean(work.values) });
     if (def.template === "market") rec.level = work.level || def.level || "std";
     if (Number.isInteger(work.win)) rec.win = work.win;
     if (old) {
@@ -537,6 +614,7 @@ const actions = {
       if (g.kind === "total" && g.field && !d.fields.some((f) => f.key === g.field)) problems.push("累计的字段");
       if (g.kind === "subtasks" && !(g.items || []).length) problems.push("子任务");
     }
+    if (d.template === "money" && !(d.categories?.out?.length && d.categories?.in?.length)) problems.push("支出和收入各至少一个分类");
     if (C.TRACKED.has(d.template || "custom")) {
       const s = d.schedule || {};
       if (s.start && s.end && s.start > s.end) problems.push("结束日期不能早于开始日期");
@@ -567,6 +645,13 @@ const actions = {
     const { ids, hidden } = C.homeOrder(app.ix);
     if (hidden.has(mid)) hidden.delete(mid); else hidden.add(mid);
     put(newRecord("layout", { date: today(), order: ids, hidden: [...hidden] }));
+  },
+
+  exportReminders() {
+    const events = reminderEvents(app.ix, now());
+    if (!events.length) { say("还没有哪个模块设了提醒时间。"); return; }
+    download("reminders.ics", "text/calendar;charset=utf-8", calendarText(events, { now: new Date(), url: new URL("./", window.location.href).href }));
+    say(`已生成 reminders.ics，里面有 ${events.length} 条重复提醒。点开它，导入手机日历。`);
   },
 
   async askNotify() {
@@ -608,16 +693,23 @@ const actions = {
     store.removeItem(K.token);
     store.removeItem(K.state);
     store.removeItem(K.mottos);
+    store.removeItem(K.rules);
     app.v2.clearCache();
     app.mottos = null;
+    app.rules = null;
     setMode();
     app.status.message = "本机的 Token 和状态缓存已清除，待同步记录仍保留。记得去 GitHub 的 Token 设置里撤销它。";
     refreshState().then(render, render);
   },
 
-  clearQueue() {
+  async clearQueue() {
+    const n = app.queue.all().filter((it) => !app.queue.sending.has(it.row.id)).length;
+    const demo = app.mode === "demo";
+    if (n && !await confirmBox(demo ? { title: `清空 ${n} 条演示记录？`, body: "只清掉你在演示里点出来的记录，示例数据会恢复原样。", ok: "清空" }
+      : { title: `清空 ${n} 条待同步记录？`, body: "它们还没写进私有仓库，清空后找不回来。想留着，先用下面的「导出」备份。", ok: "清空" })) return;
     app.queue.clear();
-    say(app.mode === "demo" ? "演示记录已清空。" : "待同步记录已清空。");
+    const busy = app.queue.all().length;
+    say(demo ? "演示记录已清空。" : busy ? `待同步记录已清空，正在上传的 ${busy} 条没有动。` : "待同步记录已清空。");
   },
 
   exportQueue(box) {
@@ -676,6 +768,7 @@ async function boot() {
     if (cached) { try { useState(cached); } catch (e) { /* ignore a stale cache */ } }
     const mottos = readJson(K.mottos, null);
     if (mottos && Array.isArray(mottos.items)) app.mottos = mottos;
+    app.rules = parseRules(readJson(K.rules, null));
   }
   try {
     if (!app.state || app.mode === "demo") await refreshState();
@@ -687,6 +780,7 @@ async function boot() {
       app.status.lastResult = ERR[e instanceof SyncError ? e.kind : "http"] || ERR.http;
       app.state = blankState(app.status.lastResult);
     }
+    if (app.mode === "demo") console.error("示范数据没读到：", e);
   }
   if (keeper.state.screen && SCREENS.includes(keeper.state.screen)) body.dataset.screen = keeper.state.screen;
   render();

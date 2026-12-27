@@ -1,6 +1,7 @@
 // Writes demo-v2.json: invented V2 records for the demo mode, dated around the sample state
-// (state.json, today 2026-11-26). Nothing here is a real record. Run: node tools/make_demo.mjs
-import { writeFileSync } from "node:fs";
+// (state.json, today 2026-11-26), and check-ins for the invented rules in demo-rules.json.
+// Nothing here is a real record. Run: node tools/make_demo.mjs
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const out = fileURLToPath(new URL("../demo-v2.json", import.meta.url));
@@ -12,6 +13,7 @@ const wd = (d) => new Date(`${d}T00:00:00Z`).getUTCDay();
 
 const records = [];
 const legacy = [];
+const checks = [];
 
 // Exercise: legacy rows up to 11-19 (as the old app wrote them), V2 entries after that.
 // Matches the sample state's strip: away on 11-03 and 11-04, missed 11-08, 11-17 and 11-25.
@@ -73,7 +75,7 @@ records.push({ v: 2, type: "module", id: id("mod"), mid: "demo-bed", date: bedFr
   def: { template: "custom", name: "按时熄灯（示例）", icon: "🌙", status: "active",
     fields: [{ key: "done", label: "已熄灯", type: "check", required: true }],
     schedule: { kind: "daily" }, windows: [{ s: "22:00", e: "23:30" }], windowMode: "any", remind: ["22:15"], strict: "strict",
-    goal: { kind: "once" }, backfill: 1 } });
+    goal: { kind: "once" }, backfill: 1, recover: {} } });
 for (const d of days("2026-11-16", "2026-11-25")) {
   if (d === "2026-11-21" || d === "2026-11-22") continue;
   const late = d === "2026-11-19";
@@ -83,7 +85,53 @@ for (const d of days("2026-11-16", "2026-11-25")) {
 records.push({ v: 2, type: "exception", id: id("exc"), mid: "demo-bed", kind: "travel", date: "2026-11-22", to: "2026-11-22", rec: ts("2026-11-22", "09:00"), src: "app", note: "（示例）出差" });
 records.push({ v: 2, type: "summary", id: id("sum"), date: "2026-11-24", rec: ts("2026-11-24", "23:00"), src: "app", text: "（示例）今天按计划走完。\n明天早点睡。" });
 records.push({ v: 2, type: "layout", id: id("lay"), date: "2026-11-16", rec: ts("2026-11-16", "08:00"), src: "app",
-  order: ["motto", "market", "todo", "exercise", "demo-reading", "demo-bed", "recall", "rules"], hidden: [] });
+  order: ["motto", "market", "todo", "exercise", "demo-reading", "demo-bed", "demo-piano", "recall", "rules", "money"], hidden: [] });
+
+// A daily module, for coming back after a missed day: 11-19 was made good the next day with half the usual
+// time, 11-14 became two days in a row, and 11-25 is still open.
+const pianoFrom = "2026-11-09";
+records.push({ v: 2, type: "module", id: id("mod"), mid: "demo-piano", date: pianoFrom, from: pianoFrom, rec: ts(pianoFrom, "08:00"), src: "app",
+  def: { template: "custom", name: "练琴（示例）", icon: "🎹", status: "active",
+    fields: [{ key: "minutes", label: "时长", type: "duration", required: true }],
+    schedule: { kind: "daily" }, windows: [], windowMode: "any", remind: ["19:30"], strict: "flex",
+    goal: { kind: "total", field: "minutes", target: 30 }, backfill: 3, recover: {} } });
+const silent = new Set(["2026-11-14", "2026-11-15", "2026-11-19", "2026-11-25"]);
+for (const d of days(pianoFrom, "2026-11-25")) {
+  if (silent.has(d)) continue;
+  records.push({ v: 2, type: "entry", id: id("pn"), mid: "demo-piano", date: d, at: ts(d, "19:40"), rec: ts(d, "20:15"), src: "app",
+    values: { minutes: { "2026-11-16": 10, "2026-11-20": 15 }[d] || 30 } });
+}
+
+// Rule check-ins: 28 closed days for the rules that no module records by itself.
+const reasons = ["rushed", "slipped", "low_energy", "interrupted"];
+const rules = JSON.parse(readFileSync(new URL("../demo-rules.json", import.meta.url), "utf8")).items.filter((r) => !r.tracked_by);
+for (const [i, d] of days("2026-10-29", "2026-11-25").entries()) {
+  for (const [k, rule] of rules.entries()) {
+    if ((i + k * 3) % 11 === 5) continue;                      // a day nobody wrote down
+    const broke = (i * 5 + k * 7) % 13 === 4 || (k === 1 && (d === "2026-11-23" || d === "2026-11-25"));
+    const kept = broke ? "n" : rule.conditional && (i + k) % 3 ? "na" : "y";
+    checks.push({ date: d, rule_id: rule.id, kept, tag: broke ? reasons[(i + k) % reasons.length] : "", src: "app", id: id("chk") });
+  }
+}
+
+// The ledger: three months of round, invented amounts.
+const money = (date, kind, category, amount, note, hm = "21:20") => records.push({ v: 2, type: "money", id: id("mn"), mid: "money", tid: id("bill"), rev: 1,
+  date, rec: ts(date, hm), src: "app", kind, amount: amount.toFixed(2), category, note: note ? `（示例）${note}` : "", deleted: false });
+for (const m of ["2026-09", "2026-10", "2026-11"]) {
+  money(`${m}-01`, "out", "居住", 2600, "房租");
+  money(`${m}-10`, "in", "工资", 9000, "工资到账");
+  money(`${m}-12`, "out", "交通", 100, "公交卡充值");
+}
+for (const [d, category, amount, note] of [
+  ["2026-09-06", "购物", 268, "换季外套"], ["2026-09-13", "餐饮", 320, "这两周买菜"], ["2026-09-20", "娱乐", 90, "看电影"], ["2026-09-27", "餐饮", 285.5, "这两周买菜"],
+  ["2026-10-04", "娱乐", 640, "短途出游"], ["2026-10-11", "餐饮", 350, "这两周买菜"], ["2026-10-18", "医疗", 180, "洗牙"], ["2026-10-25", "餐饮", 298.8, "这两周买菜"], ["2026-10-30", "学习", 129, "买书"],
+  ["2026-11-03", "餐饮", 96.4, "买菜"], ["2026-11-05", "交通", 38, "打车"], ["2026-11-07", "人情", 200, "朋友生日"], ["2026-11-08", "餐饮", 156, "请同学吃饭"],
+  ["2026-11-14", "购物", 89.9, "日用品"], ["2026-11-15", "餐饮", 112.5, "买菜"], ["2026-11-18", "学习", 58, "琴谱"], ["2026-11-21", "餐饮", 134.2, "买菜"],
+  ["2026-11-22", "娱乐", 45, "羽毛球场地"], ["2026-11-24", "餐饮", 28, "午饭"], ["2026-11-25", "餐饮", 32.5, "午饭"], ["2026-11-25", "交通", 6, ""],
+]) money(d, "out", category, amount, note);
+money("2026-11-26", "out", "餐饮", 12, "早饭", "07:40");
+money("2026-10-15", "in", "报销", 236, "差旅报销");
+money("2026-11-20", "in", "理财", 42.6, "利息");
 
 for (const [title, due, time, note] of [
   ["整理本周复盘笔记", "2026-11-26", "20:00", "标出还有疑问的地方。"],
@@ -94,5 +142,5 @@ for (const [title, due, time, note] of [
     date: "2026-11-26", rec: ts("2026-11-26", "07:00"), title, due, time, note, done: "", deleted: false });
 }
 
-writeFileSync(out, JSON.stringify({ kind: "lifesci-demo-v2", sample: true, note: "示例数据，不是真实记录", records, legacy }, null, 0) + "\n");
-console.log(`wrote demo-v2.json: ${records.length} records, ${legacy.length} legacy rows`);
+writeFileSync(out, JSON.stringify({ kind: "lifesci-demo-v2", sample: true, note: "示例数据，不是真实记录", records, legacy, checks }, null, 0) + "\n");
+console.log(`wrote demo-v2.json: ${records.length} records, ${legacy.length} legacy rows, ${checks.length} rule check-ins`);

@@ -33,7 +33,8 @@ code,.num{font-family:var(--mono)}
   padding:0 env(safe-area-inset-right,0px) var(--s6) env(safe-area-inset-left,0px)}
 body[data-screen=today] #today,body[data-screen=recall] #recall,body[data-screen=rules] #rules,
 body[data-screen=board] #board,body[data-screen=settings] #settings,body[data-screen=calendar] #calendar,
-body[data-screen=stats] #stats,body[data-screen=modules] #modules,body[data-screen=form] #form,body[data-screen=editor] #editor{display:block}
+body[data-screen=stats] #stats,body[data-screen=modules] #modules,body[data-screen=form] #form,body[data-screen=editor] #editor,
+body[data-screen=money] #money{display:block}
 .col{display:grid;grid-template-columns:minmax(0,1fr);gap:0;max-width:640px;margin:0 auto}
 .col>.btn{margin:0 var(--s4) var(--s4)}
 .col>.note,.col>.empty,.col>.notice{padding:var(--s3) var(--s4)}
@@ -413,6 +414,7 @@ body.offline{display:grid;place-items:center;min-height:100vh;min-height:100dvh;
 .foot.muted{background:none;color:var(--ink3)}
 .monthnav{display:flex;align-items:center;gap:var(--s2);padding:var(--s2) var(--s4)}
 .card .monthnav{padding:0}
+#money .monthnav{padding-inline:0}
 .monthnav .grow{flex:1;text-align:center}
 .jcal{max-width:420px}
 .jcal .cell{min-height:40px;padding:0;background:none;cursor:pointer}
@@ -476,16 +478,49 @@ body[data-screen=todos] #todos{display:block}
 .is-done .todo-title{text-decoration:line-through;color:var(--ink2)}
 .is-overdue .todo-deadline,.todo-error,.btn.todo-delete{color:var(--accent-ink)}
 .btn.todo-delete{border:none;background:none}
-.btn.todo-danger{color:var(--on-bar);background:var(--bar);border-color:var(--bar)}
-.todo-error:empty{display:none}
+.btn.danger{color:var(--on-bar);background:var(--bar);border-color:var(--bar)}
+.todo-error:empty,.sheet output:empty{display:none}
 .has-todo{position:relative}
 .has-todo::after{content:"";position:absolute;bottom:3px;left:calc(50% - 2px);width:4px;height:4px;border-radius:50%;background:currentColor}
-#todo-dialog{width:min(calc(100% - 24px),410px);max-width:none;max-height:90dvh;overflow:auto;padding:0;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:var(--r-card)}
-#todo-dialog::backdrop{background:#0009;backdrop-filter:blur(3px)}
-#todo-dialog label{display:grid;gap:4px;font-size:var(--fs-sm);color:var(--ink2);min-width:0}
-#todo-dialog .field{width:100%;min-width:0;font-size:1rem}
+.sheet{width:min(calc(100% - 24px),410px);max-width:none;max-height:90dvh;overflow:auto;padding:0;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:var(--r-card)}
+.sheet::backdrop{background:#0009;backdrop-filter:blur(3px)}
+.sheet label{display:grid;gap:4px;font-size:var(--fs-sm);color:var(--ink2);min-width:0}
+.sheet .field{width:100%;min-width:0;font-size:1rem}
 .todo-when{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:10px}
 .todo-shortcuts{display:flex;gap:6px;flex-wrap:wrap}
-#todo-dialog .btn.small{padding-inline:10px}
-#todo-dialog .field:disabled{opacity:.55}
+.sheet .btn.small{padding-inline:10px}
+.sheet .field:disabled{opacity:.55}
 @media (max-width:365px){.todo-when{grid-template-columns:minmax(0,1fr)}}
+
+/* Coming back after a missed day: the smallest step that counts, one tap from the home page. */
+.comeback{margin:0 0 var(--s3);padding:var(--s3);border-left:3px solid var(--sel);background:var(--sunken);display:grid;gap:var(--s1)}
+.comeback p{font-weight:600}
+.comeback .comeback-go{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);width:100%;min-height:48px}
+.comeback .comeback-go b{flex:none;color:var(--accent-ink);font-weight:600}
+.comeback .comeback-go+.comeback-go{border-top:1px solid var(--line)}
+
+/* The ledger. Amounts line up at the right; bars share one hue and one baseline. */
+.money-filters{display:grid;gap:var(--s2)}
+.money-filters .trio{grid-template-columns:repeat(3,minmax(0,1fr))}
+.money-filters .field{width:100%}
+.money-results{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s4);margin-top:var(--s4)}
+.money-results h3,.money-parts h3{font:500 var(--fs-sm)/1.6 var(--font);color:var(--ink2)}
+.money-narrowed{display:flex;align-items:center;justify-content:space-between;gap:var(--s2)}
+/* One grid for the whole list, so every bar runs on a track of the same length. */
+.money-parts ul{display:grid;grid-template-columns:fit-content(7em) minmax(24px,1fr) auto auto;column-gap:var(--s3)}
+.money-parts li,.money-parts button{display:grid;grid-column:1 / -1;grid-template-columns:subgrid}
+.money-parts button{align-items:center;min-height:44px;padding:0;border:0;background:none;text-align:left;cursor:pointer}
+.money-parts button[aria-pressed=true]{background:var(--sunken)}
+.money-parts .pbar{max-width:none}
+.money-parts .pbar-in{border-radius:0 4px 4px 0;min-width:2px}
+.money-cat{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.money-parts .num{text-align:right}
+.money-day h4{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 var(--s3);padding:var(--s2) 0 var(--s1);border-bottom:1px solid var(--line);font-size:var(--fs-sm);font-weight:600}
+.money-days{display:grid;gap:var(--s2)}
+.money-list li+li{border-top:1px solid var(--line)}
+.money-row{display:flex;align-items:center;gap:var(--s2);width:100%;min-height:52px;padding:var(--s1) 0;border:0;background:none;text-align:left;cursor:pointer}
+.money-t{flex:1;min-width:0;display:grid}
+.money-t .muted{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.money-n{flex:none;font-weight:700;color:var(--accent-ink)}
+.money-form .tags{gap:6px}
+.money-form .tagopt span{min-height:44px;padding:0 var(--s3)}

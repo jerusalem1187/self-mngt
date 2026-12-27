@@ -27,6 +27,7 @@
   <main class="panes" id="panes">
     <section class="screen" id="today" data-scroll="today" aria-label="今天"></section>
     <section class="screen" id="todos" data-scroll="todos" aria-label="待办清单"></section>
+    <section class="screen" id="money" data-scroll="money" aria-label="账本"></section>
     <section class="screen" id="calendar" data-scroll="calendar" aria-label="日历与每日手记"></section>
     <section class="screen" id="stats" data-scroll="stats" aria-label="统计"></section>
     <section class="screen" id="modules" data-scroll="modules" aria-label="模块"></section>
@@ -39,6 +40,12 @@
     <section class="screen" id="more" data-scroll="more" aria-label="更多">
       <div class="col">
         <h1>更多</h1>
+        <button type="button" data-go="money">
+          <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.500" y="6" width="17" height="13" rx="2"></rect><path d="M3.500 10h17M15 14.500h2.500"></path></svg>
+          <span>账本</span></button>
+        <button type="button" data-go="rules">
+          <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.500 6.500l1.500 1.500 3-3M4.500 12.500l1.500 1.500 3-3M4.500 18.500l1.500 1.500 3-3M13 7h7M13 13h7M13 19h7"></path></svg>
+          <span>规则</span></button>
         <button type="button" data-go="calendar">
           <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.500" y="5" width="17" height="15" rx="2"></rect><path d="M3.500 10h17M8 3v4M16 3v4"></path></svg>
           <span>日历</span></button>
@@ -67,7 +74,9 @@
       <span>更多</span></button>
   </nav>
 </div>
-<dialog id="todo-dialog" aria-labelledby="todo-heading"></dialog>
+<dialog class="sheet" id="todo-dialog" aria-labelledby="todo-heading"></dialog>
+<dialog class="sheet" id="money-dialog" aria-labelledby="money-heading"></dialog>
+<dialog class="sheet" id="confirm-dialog" aria-labelledby="confirm-heading" aria-describedby="confirm-body"></dialog>
 
 <noscript><p class="noscript">这个应用需要 JavaScript。</p></noscript>
 

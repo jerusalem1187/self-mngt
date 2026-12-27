@@ -92,6 +92,7 @@ export function forget(state, prefix) {
 export function attach(root, storage, win = window) {
   let state = load(storage);
   let timer = 0;
+  let gone = [];                                  // forgotten since the last re-render, while the old screen still shows it
   const snap = () => { state = capture(root, state); save(storage, state); };
   const later = () => { win.clearTimeout(timer); timer = win.setTimeout(snap, 120); };
   root.addEventListener("scroll", later, { capture: true, passive: true });
@@ -107,8 +108,15 @@ export function attach(root, storage, win = window) {
     get state() { return state; },
     snap,
     restore() { restore(root, state); },
-    forget(prefix) { forget(state, prefix); save(storage, state); },
-    keep(fn) { snap(); fn(); restore(root, state); },
+    forget(prefix) { gone.push(prefix); forget(state, prefix); save(storage, state); },
+    keep(fn) {
+      snap();
+      for (const prefix of gone) forget(state, prefix);
+      gone = [];
+      fn();
+      restore(root, state);
+      save(storage, state);
+    },
     go(screen) { snap(); state.screen = screen; root.dataset.screen = screen; save(storage, state); restoreScroll(root, state); },
   };
 }

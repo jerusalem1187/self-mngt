@@ -1,4 +1,5 @@
-// Each revision is a complete snapshot. tid identifies the task and id identifies one write.
+// To-dos, and the snapshots they share with the ledger (money.js): each revision is a complete
+// snapshot. tid identifies the task or entry and id identifies one write.
 import { localParts, parseHM } from "./core.js";
 import { validateRecord } from "./sync.js";
 
@@ -10,15 +11,19 @@ function revisionOrder(a, b) {
   return a.rev - b.rev || Date.parse(a.rec) - Date.parse(b.rec) || compare(a.id, b.id);
 }
 
-export function todoList(ix) {
+export function latestSnapshots(ix, type) {
   const latest = new Map();
   for (const r of ix.byId.values()) {
-    if (r.type !== "todo" || ix.voided.has(r.id) || validateRecord(r)) continue;
+    if (r.type !== type || ix.voided.has(r.id) || validateRecord(r)) continue;
     const prior = latest.get(r.tid);
     if (!prior || revisionOrder(r, prior) > 0) latest.set(r.tid, r);
   }
   // Filter after merging so a deletion also hides every previous version.
-  return [...latest.values()].filter((r) => !r.deleted).sort((a, b) =>
+  return [...latest.values()].filter((r) => !r.deleted);
+}
+
+export function todoList(ix) {
+  return latestSnapshots(ix, "todo").sort((a, b) =>
     Number(Boolean(a.done)) - Number(Boolean(b.done)) ||
     compare(a.due || "~", b.due || "~") || compare(a.time || "24:00", b.time || "24:00") ||
     compare(a.tid, b.tid));
