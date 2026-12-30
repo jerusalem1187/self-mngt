@@ -1,0 +1,864 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>life-sci · 三種外觀並排比較（設計樣機）</title>
+<style>
+  :root{
+    --page-bg:#e8e9ec;
+    --page-surface:#ffffff;
+    --page-ink:#17191c;
+    --page-ink-2:#5c626b;
+    --page-ink-3:#868d97;
+    --page-line:#d6d9de;
+    --page-accent:#ff6a3d;
+    --page-soft:#f1f2f4;
+    --page-radius:16px;
+    --page-shadow:0 1px 2px rgba(16,20,26,.06), 0 8px 24px rgba(16,20,26,.08);
+    --font-sans:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei","Segoe UI",Roboto,sans-serif;
+    --font-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:var(--page-bg);color:var(--page-ink);
+    font:15px/1.55 var(--font-sans);
+    padding:28px 20px 96px;
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+  }
+  .page{max-width:1240px;margin:0 auto}
+
+  /* masthead */
+  .masthead{margin-bottom:32px;max-width:64ch}
+  .masthead .eyebrow{
+    font:500 12px/1 var(--font-mono);letter-spacing:.08em;
+    text-transform:uppercase;color:var(--page-ink-2);margin:0 0 14px;
+  }
+  .masthead h1{
+    font:600 clamp(28px,3.6vw,44px)/1.15 var(--font-sans);
+    letter-spacing:-.02em;margin:0 0 14px;
+  }
+  .masthead .lede{margin:0;color:var(--page-ink-2)}
+  .masthead .lede strong{color:var(--page-ink);font-weight:600}
+
+  /* controls */
+  .controls{
+    display:flex;flex-wrap:wrap;gap:20px 32px;
+    padding:18px 22px;margin-bottom:32px;
+    background:var(--page-surface);border:1px solid var(--page-line);
+    border-radius:var(--page-radius);box-shadow:var(--page-shadow);
+  }
+  .controls fieldset{
+    border:0;padding:0;margin:0;min-width:0;
+    display:flex;flex-direction:column;gap:6px;
+  }
+  .controls legend{
+    padding:0;font:500 11px/1 var(--font-mono);
+    letter-spacing:.08em;text-transform:uppercase;
+    color:var(--page-ink-2);
+  }
+  .controls .btnrow{
+    display:flex;gap:2px;padding:3px;
+    background:var(--page-bg);border-radius:10px;
+  }
+  .controls button{
+    appearance:none;border:0;background:none;
+    color:var(--page-ink-2);font:500 13px/1 var(--font-sans);
+    padding:8px 14px;border-radius:8px;cursor:pointer;
+    transition:background .15s;
+  }
+  .controls button:hover{color:var(--page-ink)}
+  .controls button[aria-pressed="true"]{
+    background:var(--page-surface);color:var(--page-ink);
+    box-shadow:0 1px 3px rgba(16,20,26,.12);
+  }
+
+  /* stage */
+  .stage{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(320px,1fr));
+    gap:24px;
+    align-items:start;
+  }
+  @media (max-width:1120px){
+    .stage{
+      grid-template-columns:unset;
+      grid-auto-flow:column;
+      grid-auto-columns:minmax(320px,360px);
+      overflow-x:auto;
+      overflow-y:hidden;
+      padding-bottom:12px;
+      scroll-snap-type:x mandatory;
+      scrollbar-width:thin;
+    }
+    .proposal{scroll-snap-align:start}
+  }
+
+  /* proposal -->
+  .proposal{
+    background:var(--page-surface);
+    border:1px solid var(--page-line);
+    border-radius:20px;
+    padding:20px 20px 18px;
+    box-shadow:var(--page-shadow);
+    display:flex;flex-direction:column;
+  }
+  .proposal > header{
+    display:flex;align-items:baseline;gap:12px;margin-bottom:2px;
+  }
+  .proposal .num{
+    font:500 12px/1 var(--font-mono);color:var(--page-ink-3);
+    letter-spacing:.04em;
+  }
+  .proposal h2{
+    font:600 20px/1.2 var(--font-sans);margin:0;flex:1;
+  }
+  .proposal .skin-sub{
+    margin:0 0 16px;color:var(--page-ink-2);font-size:13px;
+  }
+  .proposal .legend{
+    margin:16px 2px 0;
+    font:500 11px/1.5 var(--font-mono);
+    color:var(--page-ink-3);letter-spacing:.02em;
+  }
+  .phone-slot{}
+
+  /* ---------------------------------------------------------------- phone base */
+  .phone{
+    /* terminal-dark defaults */
+    --bg:#0b0c10;
+    --surface:#13151a;
+    --surface-2:#1b1e25;
+    --line:#23272f;
+    --ink:#f1f3f6;
+    --ink-2:#9aa0aa;
+    --ink-3:#6b7280;
+    --accent:#ff9e2a;
+    --accent-ink:#0b0c10;
+    --accent-soft:rgba(255,158,42,.16);
+    --green:#3dd68c;
+    --green-soft:rgba(61,214,140,.16);
+    --red:#ef5a5a;
+    --red-soft:rgba(239,90,90,.16);
+    --yellow:#f2c14e;
+    --radius-card:14px;
+    --radius-control:10px;
+    --radius-pill:999px;
+    --shadow-card:0 0 0 1px var(--line), 0 6px 18px rgba(0,0,0,.32);
+    --shadow-soft:0 1px 2px rgba(0,0,0,.35);
+    --font-ui:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Segoe UI",Roboto,sans-serif;
+    --font-num:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    --font-serif:"Songti SC","Noto Serif CJK SC","Source Han Serif",Georgia,serif;
+    --heading-font:var(--font-ui);
+
+    width:100%;max-width:386px;margin:0 auto;
+    height:760px;
+    display:grid;grid-template-rows:auto 1fr auto;
+    border-radius:32px;overflow:hidden;
+    border:6px solid #1a1c20;
+    background:var(--bg);color:var(--ink);
+    font:14px/1.45 var(--font-ui);
+    position:relative;isolation:isolate;
+    box-shadow:0 24px 48px rgba(10,12,16,.24), 0 2px 6px rgba(10,12,16,.14);
+    container-type:inline-size;
+  }
+
+  /* ---------------------------------------------------------------- skins */
+  .phone.skin-terminal{
+    /* dark default already set on .phone */
+    --radius-card:14px;--radius-control:10px;
+  }
+  .phone.skin-terminal[data-tone="light"]{
+    --bg:#f7f5f2;--surface:#ffffff;--surface-2:#ece7de;--line:#e0d9cf;
+    --ink:#14120e;--ink-2:#5b5650;--ink-3:#8a857e;
+    --accent:#8a4b00;--accent-ink:#ffffff;--accent-soft:rgba(138,75,0,.12);
+    --green:#0e7a4c;--green-soft:rgba(14,122,76,.14);
+    --red:#b53a2a;--red-soft:rgba(181,58,42,.14);--yellow:#b17d0f;
+    --shadow-card:0 0 0 1px var(--line), 0 4px 12px rgba(16,20,26,.05);
+    --shadow-soft:0 1px 2px rgba(16,20,26,.06);
+  }
+
+  .phone.skin-health{
+    --bg:#f7f5f2;--surface:#ffffff;--surface-2:#ece7de;--line:#e0d9cf;
+    --ink:#14120e;--ink-2:#5b5650;--ink-3:#8a857e;
+    --accent:#0f7c5b;--accent-ink:#ffffff;--accent-soft:rgba(15,124,91,.12);
+    --green:#0f7c5b;--green-soft:rgba(15,124,91,.12);
+    --red:#c14a35;--red-soft:rgba(193,74,53,.14);--yellow:#a37814;
+    --radius-card:18px;--radius-control:12px;
+    --shadow-card:0 0 0 1px var(--line), 0 4px 14px rgba(16,20,26,.06);
+    --shadow-soft:0 1px 2px rgba(16,20,26,.06);
+  }
+  .phone.skin-health[data-tone="dark"]{
+    --bg:#0d0f12;--surface:#171a20;--surface-2:#1f232b;--line:#262a33;
+    --ink:#f0f2f5;--ink-2:#98a0ac;--ink-3:#6b7280;
+    --accent:#34d399;--accent-ink:#062d1e;--accent-soft:rgba(52,211,153,.14);
+    --green:#34d399;--green-soft:rgba(52,211,153,.14);
+    --red:#f87171;--red-soft:rgba(248,113,113,.14);--yellow:#fbc34a;
+    --shadow-card:0 0 0 1px var(--line), 0 6px 18px rgba(0,0,0,.4);
+    --shadow-soft:0 1px 2px rgba(0,0,0,.4);
+  }
+
+  .phone.skin-journal{
+    --bg:#fbf9f5;--surface:#ffffff;--surface-2:#f0ebe2;--line:#e5dfd3;
+    --ink:#1c1b18;--ink-2:#5e5849;--ink-3:#8b8474;
+    --accent:#7a3b1e;--accent-ink:#ffffff;--accent-soft:rgba(122,59,30,.10);
+    --green:#3d7a5a;--green-soft:rgba(61,122,90,.14);
+    --red:#a83e2a;--red-soft:rgba(168,62,42,.14);--yellow:#a8842f;
+    --radius-card:8px;--radius-control:6px;
+    --shadow-card:0 0 0 1px var(--line), 0 2px 6px rgba(28,27,24,.05);
+    --shadow-soft:0 1px 2px rgba(28,27,24,.05);
+    --heading-font:var(--font-serif);
+  }
+  .phone.skin-journal[data-tone="dark"]{
+    --bg:#14120f;--surface:#1e1b17;--surface-2:#26221c;--line:#322d25;
+    --ink:#f0ebe1;--ink-2:#a39a87;--ink-3:#786f5e;
+    --accent:#d98a5e;--accent-ink:#14120f;--accent-soft:rgba(217,138,94,.14);
+    --green:#6fae88;--green-soft:rgba(111,174,136,.16);
+    --red:#d86452;--red-soft:rgba(216,100,82,.16);--yellow:#c8a44e;
+    --shadow-card:0 0 0 1px var(--line), 0 4px 14px rgba(0,0,0,.4);
+    --shadow-soft:0 1px 2px rgba(0,0,0,.4);
+  }
+
+  /* ---------------------------------------------------------------- phone interior */
+  .topbar{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:14px 20px 10px;
+    font:500 12px/1 var(--font-num);
+    color:var(--ink-2);
+    background:var(--bg);
+  }
+  .topbar .brand{letter-spacing:.01em}
+  .sync{
+    appearance:none;font:inherit;
+    border:1px solid var(--line);
+    background:var(--surface);color:var(--ink-2);
+    padding:4px 9px;border-radius:var(--radius-pill);
+    display:inline-flex;align-items:center;gap:6px;cursor:pointer;
+  }
+  .sync-dot{
+    width:6px;height:6px;border-radius:50%;background:var(--yellow);
+    display:inline-block;
+  }
+
+  .screen{
+    overflow-y:auto;overflow-x:hidden;
+    scrollbar-width:thin;
+    padding:4px 20px 16px;
+  }
+  .panel{display:grid;gap:16px;align-content:start}
+
+  /* page head */
+  .pagehead{
+    display:grid;gap:4px;position:relative;
+    margin-top:4px;
+  }
+  .pagehead .date{
+    font:500 12px/1.3 var(--font-ui);
+    color:var(--ink-2);margin:0;
+  }
+  .pagehead h1{
+    font:700 28px/1.15 var(--heading-font);
+    letter-spacing:-.015em;margin:0;
+  }
+  .pagehead .right{
+    position:absolute;top:0;right:0;
+    displayflex;align-items:center;gap:8px;
+  }
+  .pagehead .right .pill{font-size:11px}
+
+  .screen::-webkit-scrollbar{width:6px}
+  .screen::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}
+
+  .card{
+    background:var(--surface);
+    border-radius:var(--radius-card);
+    box-shadow:var(--shadow-card);
+    padding:16px;
+    display:grid;gap:10px;
+  }
+  .focus{
+    background:var(--surface);
+    border-radius:var(--radius-card);
+    box-shadow:var(--shadow-card);
+    padding:16px;
+    display:grid;gap:12px;
+    position:relative;
+  }
+
+  .row{display:flex;align-items:center;gap:8px;min-width:0}
+  .row.between{justify-content:space-between}
+  .row.top{align-items:flex-start}
+  .row.wrap{flex-wrap:wrap}
+
+  .kicker{
+    font:500 11px/1.2 var(--font-num);letter-spacing:.06em;
+    text-transform:uppercase;color:var(--ink-2);
+  }
+
+  .pill{
+    display:inline-flex;align-items:center;gap:4px;
+    padding:4px 9px;border-radius:var(--radius-pill);
+    font:600 11px/1.2 var(--font-ui);
+    background:var(--surface-2);color:var(--ink-2);
+    white-space:nowrap;
+  }
+  .pill.accent{background:var(--accent-soft);color:var(--accent)}
+  .pill.green{background:var(--green-soft);color:var(--green)}
+  .pill.red{background:var(--red-soft);color:var(--red)}
+
+  .big{
+    font:700 34px/1 var(--font-num);
+    letter-spacing:-.01em;font-variant-numeric:tabular-nums;
+  }
+  .big small{
+    font:500 12px/1 var(--font-ui);color:var(--ink-2);
+    margin-left:6px;letter-spacing:0;
+  }
+
+  .num{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+  .muted{color:var(--ink-2)}
+  .small{font-size:12px}
+
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    min-height:42px;padding:0 16px;border:0;
+    border-radius:var(--radius-control);
+    background:var(--surface-2);color:var(--ink);
+    font:600 14px/1 var(--font-ui);cursor:pointer;
+    transition:transform .1s ease;
+  }
+  .btn:active{transform:scale(.98)}
+  .btn.primary{background:var(--accent);color:var(--accent-ink)}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--ink-2)}
+  .btn.block{width:100%}
+  .btn.sm{min-height:34px;padding:0 12px;font-size:13px}
+  .btn.icon{width:34px;padding:0}
+  .btn:disabled{opacity:.4;cursor:default}
+
+  .linkbtn{
+    appearance:none;border:0;background:none;cursor:pointer;
+    color:var(--accent);font:600 13px/1.2 var(--font-ui);
+    padding:6px 0;justify-self:start;
+  }
+
+  .bar{
+    height:6px;border-radius:999px;background:var(--surface-2);
+    overflow:hidden;
+  }
+  .bar > i{display:block;height:100%;border-radius:inherit;background:var(--accent)}
+
+  .ring{
+    width:58px;height:58px;border-radius:50%;flex:none;position:relative;
+    background:conic-gradient(var(--accent) calc(var(--p,0)*1%), var(--surface-2) 0);
+    display:grid;place-items:center;
+  }
+  .ring::after{
+    content:"";position:absolute;inset:6px;border-radius:50%;
+    background:var(--surface);
+  }
+  .ring b{position:relative;font:700 12px/1 var(--font-num);color:var(--ink)}
+
+  .days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+  .day{
+    aspect-ratio:1;border-radius:8px;
+    background:var(--surface-2);color:var(--ink-3);
+    display:grid;place-items:center;
+    font:600 11px/1 var(--font-num);
+  }
+  .day.done{background:var(--green-soft);color:var(--green)}
+  .day.miss{background:var(--red-soft);color:var(--red)}
+  .day.rest{background:transparent;border:1px dashed var(--line);color:var(--ink-3)}
+  .day.today{outline:2px solid var(--accent);outline-offset:-2px;color:var(--ink)}
+  .day.future{background:transparent;border:1px solid var(--line);color:var(--ink-3)}
+
+  .heat{display:grid;grid-template-columns:repeat(14,1fr);gap:3px}
+  .heat span{aspect-ratio:1;border-radius:3px;background:var(--surface-2)}
+  .heat span[data-l="1"]{background:var(--green);opacity:.28}
+  .heat span[data-l="2"]{background:var(--green);opacity:.55}
+  .heat span[data-l="3"]{background:var(--green);opacity:.85}
+  .heat span.today{outline:1px solid var(--accent);outline-offset:1px}
+
+  .seg{
+    display:flex;gap:2px;padding:3px;
+    background:var(--surface);border-radius:var(--radius-control);
+    box-shadow:var(--shadow-card);
+  }
+  .seg button{
+    flex:1;appearance:none;border:0;background:none;cursor:pointer;
+    font:600 13px/1 var(--font-ui);color:var(--ink-2);
+    padding:9px 10px;border-radius:calc(var(--radius-control) - 3px);
+  }
+  .seg button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent)}
+
+  .rowlist{margin:0;padding:0;list-style:none;display:grid;gap:10px}
+  .line{display:flex;align-items:center;gap:10px;min-width:0}
+  .line .title{flex:1;min-width:0;font-weight:600;font-size:13.5px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .line .meta{flex:none;font-size:11.5px;color:var(--ink-3)}
+  .line .amt{flex:none;font:600 13.5px/1 var(--font-num)}
+  .rowlist > li + li{padding-top:10px;border-top:1px solid var(--line)}
+
+  .check{
+    flex:none;width:18px;height:18px;border-radius:50%;
+    border:1.5px solid var(--ink-3);
+  }
+
+  .cat{display:grid;gap:6px}
+  .cat .top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:13px}
+  .cat .top b{font-weight:600}
+  .cat .top .num{font:600 13px/1 var(--font-num);color:var(--ink)}
+
+  .nav{
+    display:grid;grid-auto-flow:column;grid-auto-columns:1fr;
+    background:var(--surface);
+    border-top:1px solid var(--line);
+    padding:8px 10px 12px;
+  }
+  .nav button{
+    appearance:none;border:0;background:none;cursor:pointer;
+    color:var(--ink-3);
+    display:grid;justify-items:center;gap:4px;
+    padding:4px 2px;border-radius:10px;
+    font:500 11px/1 var(--font-ui);
+  }
+  .nav button svg{width:22px;height:22px}
+  .nav button[aria-current="page"]{color:var(--accent)}
+
+  /* 改用繁體字型堆疊（cover 前面 .phone 的 SC 堆疊） */
+  .phone{
+    --font-ui:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei","Segoe UI",Roboto,sans-serif;
+    --font-serif:"Songti TC","Noto Serif TC","Source Han Serif TC",Georgia,serif;
+  }
+
+  /* skin 微調：同一骨架、不同密度與表面處理 */
+  .skin-terminal .card,
+  .skin-terminal .focus{padding:14px;gap:9px}
+  .skin-terminal .big{font-size:32px}
+  .skin-terminal .kicker{letter-spacing:.09em}
+
+  .skin-health .card,
+  .skin-health .focus{padding:18px;gap:12px}
+  .skin-health .focus{background:linear-gradient(180deg, var(--accent-soft), var(--surface))}
+  .skin-health .pagehead h1{font-size:30px}
+  .skin-health .big{font-size:36px}
+  .skin-health .ring{width:62px;height:62px}
+
+  .skin-journal .card,
+  .skin-journal .focus{background:var(--surface);border:1px solid var(--line);box-shadow:none;padding:18px;gap:10px}
+  .skin-journal .pagehead h1{font-weight:600;font-size:30px;letter-spacing:.01em}
+  .skin-journal .kicker{font-family:var(--font-serif);font-style:italic;text-transform:none;letter-spacing:.02em;font-size:12px}
+  .skin-journal .big{font-family:var(--font-serif);font-weight:600;letter-spacing:0}
+
+  .pagefoot{
+    margin-top:40px;padding-top:20px;
+    border-top:1px solid var(--page-line);
+    font-size:12.5px;line-height:1.7;color:var(--page-ink-2);
+    max-width:70ch;
+  }
+  .pagefoot p{margin:0 0 8px}
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="masthead">
+    <p class="eyebrow">life-sci · 設計樣機 · 2026-12-28</p>
+    <h1>同一個 app，三種外觀</h1>
+    <p class="lede">前兩輪討論的收斂：<strong>皮膚走精緻終端，骨架用 segmented 與三行焦點卡，閱讀面留 serif</strong>。下面三支手機是同一份資料、同一個骨架，只換皮膚。上方開關可切換 <strong>畫面</strong> 與 <strong>色調</strong>。</p>
+  </header>
+
+  <section class="controls" aria-label="樣機控制">
+    <fieldset>
+      <legend>畫面</legend>
+      <div class="btnrow" id="screen-switch" role="group" aria-label="切換畫面">
+        <button type="button" data-screen="today" aria-pressed="true">今日</button>
+        <button type="button" data-screen="stats" aria-pressed="false">統計</button>
+        <button type="button" data-screen="money" aria-pressed="false">帳本</button>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>色調</legend>
+      <div class="btnrow" id="tone-switch" role="group" aria-label="切換色調">
+        <button type="button" data-tone="" aria-pressed="true">各自預設</button>
+        <button type="button" data-tone="light" aria-pressed="false">淺色</button>
+        <button type="button" data-tone="dark" aria-pressed="false">深色</button>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>說明</legend>
+      <p style="margin:0;font-size:12.5px;line-height:1.55;color:var(--page-ink-2);max-width:46ch;">
+        三支手機的內容完全相同，只換皮膚；沒有連網、沒有資料，也不代表最終規格。只用系統字型，不載入外部資源。
+      </p>
+    </fieldset>
+  </section>
+
+  <section class="stage" aria-label="三種外觀並排">
+
+    <article class="proposal">
+      <header>
+        <span class="num">01</span>
+        <h2>精緻終端</h2>
+      </header>
+      <p class="skin-sub">石墨暗底、琥珀收斂成單一動作色、等寬數字、細線分隔。保留黑橙識別，拿掉酒紅標題列、實心橘輸入框與直角。淺色：米白紙底加棕褐重點。</p>
+      <div class="phone-slot" data-skin="terminal"></div>
+      <p class="legend">skin = terminal · radius 14 / 10 · 預設深色</p>
+    </article>
+
+    <article class="proposal">
+      <header>
+        <span class="num">02</span>
+        <h2>靜謐健康</h2>
+      </header>
+      <p class="skin-sub">暖白底、白色浮起卡片、鼠尾草綠重點、大圓角 18。數字用 tabular、進度環與柔和的語義色。淺色為主，另有深色版。</p>
+      <div class="phone-slot" data-skin="health"></div>
+      <p class="legend">skin = health · radius 18 / 12 · 預設淺色</p>
+    </article>
+
+    <article class="proposal">
+      <header>
+        <span class="num">03</span>
+        <h2>紙感手帳</h2>
+      </header>
+      <p class="skin-sub">米白紙底、細線無陰影、襯線標題與數字、赤陶色重點。只在閱讀面（格言、復盤、手記）用襯線，操作介面仍是系統字。</p>
+      <div class="phone-slot" data-skin="journal"></div>
+      <p class="legend">skin = journal · radius 8 / 6 · 預設淺色</p>
+    </article>
+
+  </section>
+
+  <footer class="pagefoot">
+    <p>三個外觀共用同一套骨架：三行首頁、第一張是焦點卡、底部三分頁；導覽不依外觀而變。這份樣機只用系統字型、沒有連線、沒有寫入任何資料，也不會修改倉庫、合併 PR 或關閉 issue。</p>
+    <p>切到「統計」或「帳本」時，底部只亮「更多」，因為它們在現有的導航裡屬於二級；這是刻意反映目前的三分頁深度。</p>
+  </footer>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var ICONS = {
+    today: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></svg>',
+    todos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 7 2 2 4-5M12 7h9M3 16l2 2 4-5M12 16h9"/></svg>',
+    more: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>'
+  };
+
+  function heatCells(){
+    var levels = [3,3,2,3,0,0,0,3,3,3,3,3,3,3,3,2,3,1,3,3,2,3,3,2,3,3,1,3];
+    return levels.map(function(lv, i){
+      var cls = i === levels.length - 1 ? ' class="today"' : "";
+      return '<span' + cls + ' data-l="' + lv + '"></span>';
+    }).join("");
+  }
+
+  function catRow(name, amount, pct){
+    return '<div class="cat">' +
+      '<div class="top"><b>' + name + '</b><span class="num">¥' + amount + '</span></div>' +
+      '<div class="bar"><i data-pct="' + pct + '"></i></div>' +
+    '</div>';
+  }
+
+  function topbar(){
+    return '<div class="topbar">' +
+      '<span class="brand">life-sci</span>' +
+      '<button type="button" class="sync" aria-label="同步狀態"><span class="sync-dot"></span>演示</button>' +
+    '</div>';
+  }
+
+  function pagehead(title, kicker, rightHTML){
+    return '<header class="pagehead">' +
+      '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;">' +
+        '<p class="date">' + kicker + '</p>' +
+        (rightHTML || '') +
+      '</div>' +
+      '<h1>' + title + '</h1>' +
+    '</header>';
+  }
+
+  function buildDays(){
+    /* 28 cells = 4 weeks, 7 per row. Dec 1 (Tue) … Dec 28 (today). */
+    var cls = ['done','done','rest','done','done','done','done',
+               'done','done','done','done','done','done','done',
+               'done','done','done','done','done','miss','done',
+               'done','done','done','done','done','miss','today'];
+    var html = '';
+    for(var i = 0; i < 28; i++){
+      html += '<div class="day ' + cls[i] + '">' + (i + 1) + '</div>';
+    }
+    return html;
+  }
+
+  /* ------------------------------------------------------------------ screens */
+
+  function todayScreen(){
+    return '<div class="panel">' +
+
+      pagehead('今天', '12月28日 週日', '<span class="pill accent">演示 · 不上傳</span>') +
+
+      '<div class="seg" role="tablist" aria-label="今日分段">' +
+        '<button type="button" aria-pressed="true">此刻</button>' +
+        '<button type="button" aria-pressed="false">全部</button>' +
+      '</div>' +
+
+      '<section class="focus" aria-label="現在可以做">' +
+        '<div class="row between">' +
+          '<span class="kicker">現在可以做</span>' +
+          '<span class="pill accent">剩 3h 15m</span>' +
+        '</div>' +
+        '<div style="display:grid;gap:6px;">' +
+          '<div style="font:700 20px/1.25 var(--heading-font);">市場復盤</div>' +
+          '<p class="muted small" style="margin:0;">昨天留下 2 個待驗證問題。今天先核對，再寫今天的。</p>' +
+        '</div>' +
+        '<div class="row" style="gap:8px;">' +
+          '<button type="button" class="btn primary" style="flex:1;">寫復盤</button>' +
+          '<button type="button" class="btn ghost">看問題</button>' +
+        '</div>' +
+      '</section>' +
+
+      '<section class="card" aria-label="日常鍛鍊">' +
+        '<div class="row between">' +
+          '<span class="kicker">日常鍛鍊</span>' +
+          '<span class="pill">今天已記 0 分鐘</span>' +
+        '</div>' +
+        '<div class="row" style="gap:14px;">' +
+          '<div class="ring" style="--p:0;"><b>0</b></div>' +
+          '<div style="flex:1;min-width:0;display:grid;gap:4px;">' +
+            '<div style="font:700 15px/1.2 var(--heading-font);">還差 10 分鐘</div>' +
+            '<p class="muted small" style="margin:0;">昨天空了，今天接上就做到。</p>' +
+          '</div>' +
+        '</div>' +
+        '<div class="row" style="gap:6px;">' +
+          '<button type="button" class="btn sm primary" style="flex:1;">＋10</button>' +
+          '<button type="button" class="btn sm" style="flex:1;">＋20</button>' +
+          '<button type="button" class="btn sm" style="flex:1;">＋45</button>' +
+        '</div>' +
+      '</section>' +
+
+      '<section class="card" aria-label="待辦">' +
+        '<div class="row between">' +
+          '<span class="kicker">待辦</span>' +
+          '<button type="button" class="linkbtn">全部 5 項 ›</button>' +
+        '</div>' +
+        '<ul class="rowlist">' +
+          '<li class="line"><span class="check" aria-hidden="true"></span>' +
+            '<span class="title">把月底發票寄出去</span>' +
+            '<span class="meta">今天 18:00</span></li>' +
+          '<li class="line"><span class="check" aria-hidden="true"></span>' +
+            '<span class="title">回覆工會的信</span>' +
+            '<span class="meta">明天</span></li>' +
+        '</ul>' +
+      '</section>' +
+
+    '</div>';
+  }
+
+  function statsScreen(){
+    return '<div class="panel">' +
+
+      pagehead('統計', '本週 · 12月22日 – 28日', '<span class="pill">週</span>') +
+
+      '<div class="seg" role="tablist" aria-label="統計跨度">' +
+        '<button type="button" aria-pressed="true">週</button>' +
+        '<button type="button" aria-pressed="false">月</button>' +
+      '</div>' +
+
+      '<section class="card" aria-label="日常鍛鍊">' +
+        '<div class="row between">' +
+          '<span class="kicker">日常鍛鍊</span>' +
+          '<span class="pill green">5 / 7 天</span>' +
+        '</div>' +
+        '<div class="row" style="gap:14px;">' +
+          '<div class="big">71<small>%</small></div>' +
+          '<div style="flex:1;min-width:0;display:grid;gap:6px;">' +
+            '<div class="small"><b>隔天接上</b> <span class="muted">3 / 4 次</span></div>' +
+            '<div class="bar"><i data-pct="75"></i></div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="days" aria-label="最近 4 週，7 天一行">' + buildDays() + '</div>' +
+        '<div class="row small muted" style="gap:12px;flex-wrap:wrap;">' +
+          '<span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--green-soft);vertical-align:-1px;"></i> 做到</span>' +
+          '<span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--red-soft);vertical-align:-1px;"></i> 沒做</span>' +
+          '<span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;border:1px dashed var(--line);vertical-align:-1px;"></i> 休息</span>' +
+        '</div>' +
+      '</section>' +
+
+      '<section class="card" aria-label="待辦">' +
+        '<div class="row between">' +
+          '<span class="kicker">待辦</span>' +
+          '<span class="pill accent">1 逾期</span>' +
+        '</div>' +
+        '<div class="row" style="gap:20px;align-items:baseline;">' +
+          '<div><div class="big">8</div><div class="small muted">期間完成</div></div>' +
+          '<div><div class="big" style="color:var(--red);">3</div><div class="small muted">到期未完成</div></div>' +
+          '<div><div class="big" style="color:var(--red);">1</div><div class="small muted">其中逾期</div></div>' +
+        '</div>' +
+      '</section>' +
+
+      '<section class="card" aria-label="規則">' +
+        '<div class="row between">' +
+          '<span class="kicker">規則</span>' +
+          '<span class="pill">今日 3 / 5</span>' +
+        '</div>' +
+        '<div class="big">60<small>% 今日</small></div>' +
+        '<div class="heat" aria-hidden="true">' + heatCells() + '</div>' +
+        '<div class="row small muted" style="gap:12px;flex-wrap:wrap;">' +
+          '<span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--green);opacity:.28;vertical-align:-1px;"></i> 有些</span>' +
+          '<span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--green);opacity:.85;vertical-align:-1px;"></i> 做到</span>' +
+          '<span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--surface-2);vertical-align:-1px;"></i> 沒記</span>' +
+        '</div>' +
+      '</section>' +
+
+      '<section class="card" aria-label="帳本">' +
+        '<div class="row between">' +
+          '<span class="kicker">帳本</span>' +
+          '<span class="pill">12 筆</span>' +
+        '</div>' +
+        '<div class="row" style="gap:20px;align-items:baseline;">' +
+          '<div><div class="big">¥3,842</div><div class="small muted">支出</div></div>' +
+          '<div><div class="big">¥12,500</div><div class="small muted">收入</div></div>' +
+        '</div>' +
+      '</section>' +
+
+    '</div>';
+  }
+
+  function moneyScreen(){
+    return '<div class="panel">' +
+
+      pagehead('帳本', '2026年12月', '<button type="button" class="btn sm primary">＋ 記一筆</button>') +
+
+      '<div class="seg" role="tablist" aria-label="帳本類型">' +
+        '<button type="button" aria-pressed="true">全部</button>' +
+        '<button type="button" aria-pressed="false">支出</button>' +
+        '<button type="button" aria-pressed="false">收入</button>' +
+      '</div>' +
+
+      '<section class="focus" aria-label="本月收支">' +
+        '<div class="row between">' +
+          '<span class="kicker">本月</span>' +
+          '<span class="pill">12 筆</span>' +
+        '</div>' +
+        '<div class="big">¥3,842<small>支出</small></div>' +
+        '<div class="row" style="gap:20px;align-items:baseline;">' +
+          '<div><div class="small muted">收入</div><div class="num" style="font:600 15px/1;">¥12,500</div></div>' +
+          '<div><div class="small muted">結餘</div><div class="num" style="font:600 15px/1;color:var(--green);">＋¥8,658</div></div>' +
+        '</div>' +
+      '</section>' +
+
+      '<section class="card" aria-label="支出分類">' +
+        '<div class="kicker">支出分類</div>' +
+        catRow('三餐', '1,580', 41) +
+        catRow('交通', '642', 17) +
+        catRow('訂閱', '398', 10) +
+        catRow('其他', '1,222', 32) +
+      '</section>' +
+
+      '<section class="card" aria-label="今天明細">' +
+        '<div class="row between">' +
+          '<span class="kicker">今天</span>' +
+          '<span class="small muted num">支出 ¥78</span>' +
+        '</div>' +
+        '<ul class="rowlist">' +
+          '<li class="line">' +
+            '<span style="flex:1;min-width:0;display:grid;gap:2px;">' +
+              '<span class="title">午餐</span>' +
+              '<span class="meta">12:15 · 三餐</span>' +
+            '</span>' +
+            '<span class="amt">−¥38</span>' +
+          '</li>' +
+          '<li class="line">' +
+            '<span style="flex:1;min-width:0;display:grid;gap:2px;">' +
+              '<span class="title">咖啡</span>' +
+              '<span class="meta">09:40 · 三餐</span>' +
+            '</span>' +
+            '<span class="amt">−¥40</span>' +
+          '</li>' +
+        '</ul>' +
+      '</section>' +
+
+    '</div>';
+  }
+
+  /* ------------------------------------------------------------------ chrome */
+
+  function buildNav(active){
+    var t = active === 'today' ? ' aria-current="page"' : '';
+    var m = active === 'more' ? ' aria-current="page"' : '';
+    return '<nav class="nav" aria-label="主導覽">' +
+      '<button type="button"' + t + '>' + ICONS.today + '<span>今日</span></button>' +
+      '<button type="button">' + ICONS.todos + '<span>待辦</span></button>' +
+      '<button type="button"' + m + '>' + ICONS.more + '<span>更多</span></button>' +
+    '</nav>';
+  }
+
+  function renderPhone(slot){
+    var skin = slot.dataset.skin || 'terminal';
+    var tone = slot.dataset.tone || '';
+    var screen = state.screen;
+    var active = (screen === 'stats' || screen === 'money') ? 'more' : 'today';
+    var body;
+    if(screen === 'stats') body = statsScreen();
+    else if(screen === 'money') body = moneyScreen();
+    else body = todayScreen();
+    slot.innerHTML =
+      '<div class="phone skin-' + skin + '"' + (tone ? ' data-tone="' + tone + '"' : '') + '>' +
+        topbar() +
+        '<main class="screen">' + body + '</main>' +
+        buildNav(active) +
+      '</div>';
+    /* .pbar-in — width via CSSOM instead of inline style (repo CSP 會擋 style 屬性
+       的 inline style，樣機這裡可以寫 inline，但我們照 repo 的做法的思路走
+       CSSOM，這樣複製到倉庫裡也走得通)。 */
+    slot.querySelectorAll('.bar > i[data-pct]').forEach(function(el){
+      el.style.width = el.dataset.pct + '%';
+    });
+  }
+
+  /* ------------------------------------------------------------------ wiring */
+
+  var state = { screen: 'today', tone: '' };
+  var slots = document.querySelectorAll('.phone-slot');
+  var screenSwitch = document.getElementById('screen-switch');
+  var toneSwitch = document.getElementById('tone-switch');
+
+  function setScreen(screen){
+    state.screen = screen;
+    screenSwitch.querySelectorAll('button').forEach(function(b){
+      b.setAttribute('aria-pressed', b.dataset.screen === screen ? 'true' : 'false');
+    });
+    slots.forEach(renderPhone);
+  }
+
+  function setTone(tone){
+    state.tone = tone;
+    toneSwitch.querySelectorAll('button').forEach(function(b){
+      b.setAttribute('aria-pressed', b.dataset.tone === tone ? 'true' : 'false');
+    });
+    slots.forEach(function(slot){
+      slot.dataset.tone = tone;
+      renderPhone(slot);
+    });
+  }
+
+  screenSwitch.addEventListener('click', function(e){
+    var b = e.target.closest('button[data-screen]');
+    if(!b) return;
+    setScreen(b.dataset.screen);
+  });
+
+  toneSwitch.addEventListener('click', function(e){
+    var b = e.target.closest('button[data-tone]');
+    if(!b) return;
+    setTone(b.dataset.tone);
+  });
+
+  /* initial: 「各自預設」 */
+  slots.forEach(function(slot){ slot.dataset.tone = ''; });
+  setScreen('today');
+
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1838 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>life-sci (self-mngt) · 現代 APP 風格與佈局互動樣機</title>
+<style>
+/* ==========================================================================
+   Workbench Shell (Outside the phone mockups)
+   ========================================================================== */
+*, *::before, *::after { box-sizing: border-box; }
+:root {
+  --wb-bg: #0b0d12;
+  --wb-panel: #12151d;
+  --wb-panel2: #191d27;
+  --wb-border: rgba(255,255,255,.09);
+  --wb-text: #eef1f6;
+  --wb-muted: #929bad;
+  --wb-accent: #f59e0b;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC", "Noto Sans TC", "Segoe UI", Roboto, sans-serif;
+  --font-serif: "Songti TC", "Noto Serif TC", "Source Han Serif TC", Georgia, serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+html, body { margin: 0; padding: 0; background: var(--wb-bg); color: var(--wb-text); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 2px solid var(--wb-accent); outline-offset: 2px; }
+.num { font-variant-numeric: tabular-nums; }
+
+.wb-header {
+  position: sticky; top: 0; z-index: 40;
+  background: rgba(11,13,18,.88); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--wb-border);
+  padding: 14px 20px;
+}
+.wb-header-in {
+  max-width: 1520px; margin: 0 auto;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px;
+}
+.wb-title { display: flex; align-items: baseline; gap: 10px; margin-right: auto; }
+.wb-title h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -.01em; }
+.wb-title span { font-size: 12px; color: var(--wb-muted); font-family: var(--font-mono); }
+
+.wb-bar {
+  max-width: 1520px; margin: 12px auto 0;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+}
+.pill-group {
+  display: inline-flex; flex-wrap: wrap; gap: 4px;
+  background: var(--wb-panel2); padding: 4px; border-radius: 12px; border: 1px solid var(--wb-border);
+}
+.pill {
+  padding: 6px 12px; border-radius: 8px; font-size: 13px; font-weight: 500; color: var(--wb-muted);
+  transition: background .15s, color .15s;
+}
+.pill:hover { color: var(--wb-text); }
+.pill[aria-pressed="true"] { background: #eef1f6; color: #0b0d12; font-weight: 600; }
+.pill.accent[aria-pressed="true"] { background: var(--wb-accent); color: #0b0d12; }
+
+.wb-main { max-width: 1520px; margin: 0 auto; padding: 24px 20px 60px; }
+
+/* Single Interactive Mode Layout */
+.single-stage {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(300px, 400px);
+  gap: 28px;
+  justify-content: center;
+  align-items: start;
+}
+@media (max-width: 960px) {
+  .single-stage { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+}
+.spec-panel {
+  width: 100%; max-width: 420px;
+  background: var(--wb-panel); border: 1px solid var(--wb-border); border-radius: 20px;
+  padding: 20px; display: grid; gap: 16px;
+}
+.spec-badge {
+  display: inline-flex; align-items: center; gap: 6px; width: fit-content;
+  font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+  padding: 4px 10px; border-radius: 999px; background: rgba(245,158,11,.14); color: #fbbf24;
+}
+.spec-panel h2 { margin: 0; font-size: 20px; letter-spacing: -.01em; }
+.spec-panel p { margin: 0; font-size: 13.5px; line-height: 1.65; color: var(--wb-muted); }
+.spec-swatches { display: flex; gap: 8px; flex-wrap: wrap; }
+.swatch {
+  display: flex; align-items: center; gap: 6px;
+  padding: 5px 9px; border-radius: 8px; background: var(--wb-panel2); border: 1px solid var(--wb-border);
+  font-size: 11.5px; font-family: var(--font-mono); color: var(--wb-muted);
+}
+.swatch i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; border: 1px solid rgba(255,255,255,.18); }
+.spec-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.spec-list li {
+  font-size: 13px; line-height: 1.5; color: #cfd5e2;
+  padding-left: 16px; position: relative;
+}
+.spec-list li::before {
+  content: ""; position: absolute; left: 0; top: 8px; width: 6px; height: 6px;
+  border-radius: 50%; background: var(--wb-accent);
+}
+.spec-screens { display: flex; flex-wrap: wrap; gap: 6px; }
+.spec-screens button {
+  padding: 6px 11px; border-radius: 999px; font-size: 12.5px;
+  background: var(--wb-panel2); border: 1px solid var(--wb-border); color: var(--wb-muted);
+}
+.spec-screens button[aria-pressed="true"] { background: rgba(245,158,11,.16); border-color: rgba(245,158,11,.45); color: #fcd34d; font-weight: 600; }
+
+/* Compare Grid Mode */
+.compare-stage {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 28px 22px;
+  align-items: start;
+}
+.compare-col { display: grid; gap: 10px; justify-items: center; }
+.compare-cap {
+  width: 100%; max-width: 390px;
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  padding: 0 4px;
+}
+.compare-cap strong { font-size: 15px; }
+.compare-cap span { font-size: 12px; color: var(--wb-muted); }
+
+/* ==========================================================================
+   Device Frame
+   ========================================================================== */
+.device {
+  width: 390px; max-width: 100%; height: 812px;
+  border-radius: 44px;
+  padding: 10px;
+  background: #1c1f26;
+  box-shadow: 0 28px 70px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.12);
+  position: relative;
+  transition: width .25s ease;
+}
+.device.foldable { width: 780px; border-radius: 32px; }
+.device-screen {
+  width: 100%; height: 100%;
+  border-radius: 35px;
+  overflow: hidden;
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--app-font);
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+.device.foldable .device-screen { border-radius: 24px; }
+
+/* ==========================================================================
+   Five Theme Tokens
+   ========================================================================== */
+
+/* 01 · 石墨現代卡 (Obsidian Card — Round 2 Consensus) */
+.theme-obsidian {
+  --bg: #0d0f13;
+  --surface: #161920;
+  --surface2: #1f242e;
+  --ink: #f3f5f8;
+  --ink2: #9ba3b4;
+  --ink3: #6b7385;
+  --line: rgba(255,255,255,.08);
+  --accent: #f59e0b;
+  --accent-ink: #fbbf24;
+  --accent-soft: rgba(245,158,11,.13);
+  --on-accent: #12100a;
+  --ok: #34d399;
+  --ok-soft: rgba(52,211,153,.13);
+  --danger: #fb7185;
+  --danger-soft: rgba(251,113,133,.14);
+  --miss-ring: #525a6a;
+  --r-card: 16px;
+  --r-ctrl: 11px;
+  --r-pill: 999px;
+  --shadow: 0 2px 12px rgba(0,0,0,.28);
+  --app-font: var(--font-sans);
+  --prose-font: var(--font-serif);
+  --tab-bg: rgba(17,20,26,.92);
+}
+
+/* 02 · 靜謐原生淺色 (Calm Native Light — Apple Health × Things 3) */
+.theme-calm {
+  --bg: #f2f4f7;
+  --surface: #ffffff;
+  --surface2: #ebeff4;
+  --ink: #111827;
+  --ink2: #5b6474;
+  --ink3: #858f9f;
+  --line: rgba(15,23,42,.08);
+  --accent: #0f766e;
+  --accent-ink: #0f766e;
+  --accent-soft: rgba(15,118,110,.10);
+  --on-accent: #ffffff;
+  --ok: #16a34a;
+  --ok-soft: rgba(22,163,74,.11);
+  --danger: #e11d48;
+  --danger-soft: rgba(225,29,72,.10);
+  --miss-ring: #9ca3af;
+  --r-card: 18px;
+  --r-ctrl: 12px;
+  --r-pill: 999px;
+  --shadow: 0 2px 10px rgba(15,23,42,.05), 0 1px 2px rgba(15,23,42,.04);
+  --app-font: var(--font-sans);
+  --prose-font: var(--font-sans);
+  --tab-bg: rgba(255,255,255,.92);
+}
+
+/* 03 · 時間軸日程 (Timeline Now — Structured × Sunsama) */
+.theme-timeline {
+  --bg: #f7f8fa;
+  --surface: #ffffff;
+  --surface2: #eff2f7;
+  --ink: #0f172a;
+  --ink2: #546178;
+  --ink3: #8894a8;
+  --line: rgba(15,23,42,.09);
+  --accent: #2563eb;
+  --accent-ink: #2563eb;
+  --accent-soft: rgba(37,99,235,.10);
+  --on-accent: #ffffff;
+  --ok: #059669;
+  --ok-soft: rgba(5,150,105,.10);
+  --danger: #dc2626;
+  --danger-soft: rgba(220,38,38,.10);
+  --miss-ring: #94a3b8;
+  --r-card: 16px;
+  --r-ctrl: 11px;
+  --r-pill: 999px;
+  --shadow: 0 2px 8px rgba(15,23,42,.05);
+  --app-font: var(--font-sans);
+  --prose-font: var(--font-sans);
+  --tab-bg: rgba(255,255,255,.94);
+}
+
+/* 04 · Bento 模組儀表 (Bento Modular — Apple Fitness × Copilot) */
+.theme-bento {
+  --bg: #08090c;
+  --surface: #13161e;
+  --surface2: #1c202c;
+  --ink: #f8fafc;
+  --ink2: #94a3b8;
+  --ink3: #64748b;
+  --line: rgba(255,255,255,.08);
+  --accent: #fb923c;
+  --accent-ink: #fdba74;
+  --accent-soft: rgba(251,146,60,.14);
+  --on-accent: #140c04;
+  --ok: #2dd4bf;
+  --ok-soft: rgba(45,212,191,.14);
+  --danger: #f472b6;
+  --danger-soft: rgba(244,114,182,.14);
+  --miss-ring: #475569;
+  --r-card: 20px;
+  --r-ctrl: 13px;
+  --r-pill: 999px;
+  --shadow: 0 6px 20px rgba(0,0,0,.35);
+  --app-font: var(--font-sans);
+  --prose-font: var(--font-sans);
+  --tab-bg: rgba(15,18,24,.90);
+}
+
+/* 05 · 溫潤紙墨手記 (Editorial Paper — Craft × Bear × Day One) */
+.theme-paper {
+  --bg: #f8f4ec;
+  --surface: #fffdf8;
+  --surface2: #efe9dc;
+  --ink: #221e18;
+  --ink2: #665d50;
+  --ink3: #928778;
+  --line: rgba(54,43,28,.11);
+  --accent: #a64b2a;
+  --accent-ink: #993f20;
+  --accent-soft: rgba(166,75,42,.10);
+  --on-accent: #fffdf8;
+  --ok: #2e6f56;
+  --ok-soft: rgba(46,111,86,.11);
+  --danger: #b43c3c;
+  --danger-soft: rgba(180,60,60,.11);
+  --miss-ring: #9b9080;
+  --r-card: 12px;
+  --r-ctrl: 10px;
+  --r-pill: 999px;
+  --shadow: 0 1px 3px rgba(54,43,28,.06);
+  --app-font: var(--font-sans);
+  --prose-font: var(--font-serif);
+  --tab-bg: rgba(248,244,236,.95);
+}
+
+/* ==========================================================================
+   Inside-App Common Chrome & Components
+   ========================================================================== */
+.statusbar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 22px 6px;
+  font-size: 12px; font-weight: 600; color: var(--ink);
+  background: var(--bg);
+}
+.statusbar-right { display: flex; align-items: center; gap: 8px; }
+.sync-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 9px; border-radius: var(--r-pill);
+  background: var(--surface2); border: 1px solid var(--line);
+  font-size: 11px; font-weight: 500; color: var(--ink2);
+}
+.sync-pill.dirty { background: var(--accent-soft); color: var(--accent-ink); border-color: transparent; }
+.sync-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+.sync-pill.dirty .sync-dot { background: var(--accent); }
+
+.app-body {
+  min-height: 0; overflow: hidden;
+  display: grid; grid-template-columns: minmax(0, 1fr);
+}
+.device.foldable .app-body {
+  grid-template-columns: 356px minmax(0, 1fr);
+}
+.pane {
+  min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: 6px 18px 24px;
+  scrollbar-width: thin;
+}
+.device.foldable .pane-left { border-right: 1px solid var(--line); }
+
+/* Header row inside a screen */
+.scr-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin-bottom: 14px;
+}
+.scr-head-meta { font-size: 12.5px; color: var(--ink2); display: block; margin-bottom: 2px; }
+.scr-head h2 {
+  margin: 0; font-size: 26px; font-weight: 750; letter-spacing: -.02em; line-height: 1.2;
+}
+.theme-paper .scr-head h2 { font-family: var(--font-serif); font-weight: 700; }
+
+.icon-btn {
+  width: 38px; height: 38px; border-radius: 50%;
+  background: var(--surface); border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  display: grid; place-items: center; color: var(--accent-ink); flex: none;
+  transition: transform .12s;
+}
+.icon-btn.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.icon-btn:active { transform: scale(.93); }
+.icon-btn svg { width: 18px; height: 18px; }
+
+/* Segmented Control */
+.seg {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
+  background: var(--surface2); padding: 3px; border-radius: var(--r-ctrl);
+  border: 1px solid var(--line); margin-bottom: 14px;
+}
+.seg button {
+  padding: 6px 10px; border-radius: calc(var(--r-ctrl) - 3px);
+  font-size: 12.5px; font-weight: 600; color: var(--ink2);
+  transition: background .15s, color .15s;
+}
+.seg button[aria-pressed="true"] {
+  background: var(--surface); color: var(--ink); box-shadow: var(--shadow);
+}
+
+/* Week Capsule Strip (Stage 2 or Timeline theme) */
+.week-strip {
+  display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px;
+  margin-bottom: 14px;
+}
+.day-cap {
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 7px 2px; border-radius: 13px;
+  background: transparent; color: var(--ink2);
+}
+.day-cap span { font-size: 10.5px; }
+.day-cap b { font-size: 13.5px; font-weight: 650; color: var(--ink); }
+.day-cap i { width: 5px; height: 5px; border-radius: 50%; background: transparent; }
+.day-cap.st-done i { background: var(--ok); }
+.day-cap.st-part i { background: var(--accent); }
+.day-cap.st-miss i { background: transparent; border: 1.5px solid var(--miss-ring); }
+.day-cap.is-sel { background: var(--accent); color: var(--on-accent); }
+.day-cap.is-sel b { color: var(--on-accent); }
+.day-cap.is-sel i { background: var(--on-accent); border-color: var(--on-accent); }
+
+/* Cards */
+.stack { display: grid; gap: 10px; }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  padding: 14px 15px;
+  box-shadow: var(--shadow);
+}
+.card-tight { padding: 12px 14px; }
+.sec-label {
+  font-size: 12px; font-weight: 650; color: var(--ink2); letter-spacing: .02em;
+  margin: 16px 0 8px 2px; display: flex; align-items: center; justify-content: space-between;
+}
+
+/* Comeback Banner */
+.comeback-card {
+  background: var(--accent-soft);
+  border: 1px solid transparent;
+  border-radius: var(--r-card);
+  padding: 13px 14px;
+  margin-bottom: 12px;
+  display: grid; gap: 9px;
+}
+.theme-paper .comeback-card { border-color: rgba(166,75,42,.22); }
+.comeback-top { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 650; color: var(--accent-ink); }
+.comeback-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding-top: 8px; border-top: 1px solid var(--line);
+}
+.comeback-row:first-of-type { border-top: 0; padding-top: 0; }
+.comeback-row span { font-size: 13px; color: var(--ink); font-weight: 500; }
+.comeback-row small { display: block; font-size: 11.5px; color: var(--ink2); font-weight: 400; }
+
+/* Buttons & Chips */
+.btn-pill {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  padding: 7px 13px; min-height: 34px; border-radius: var(--r-pill);
+  font-size: 12.5px; font-weight: 650; white-space: nowrap;
+  background: var(--surface2); color: var(--ink); border: 1px solid var(--line);
+  transition: transform .1s, opacity .12s;
+}
+.btn-pill.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.btn-pill.soft { background: var(--accent-soft); color: var(--accent-ink); border-color: transparent; }
+.btn-pill.ok { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+.btn-pill.danger { background: var(--danger-soft); color: var(--danger); border-color: transparent; }
+.btn-pill:active { transform: scale(.96); }
+
+.btn-block {
+  width: 100%; min-height: 44px; border-radius: var(--r-ctrl);
+  font-size: 14px; font-weight: 650;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  background: var(--surface2); color: var(--ink); border: 1px solid var(--line);
+}
+.btn-block.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+
+.tag {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 8px; border-radius: var(--r-pill);
+  font-size: 11px; font-weight: 600;
+  background: var(--surface2); color: var(--ink2);
+}
+.tag.ok { background: var(--ok-soft); color: var(--ok); }
+.tag.warn { background: var(--accent-soft); color: var(--accent-ink); }
+.tag.danger { background: var(--danger-soft); color: var(--danger); }
+
+/* Task Card Rows */
+.task-card { display: grid; gap: 10px; }
+.task-top { display: flex; align-items: center; gap: 11px; }
+.task-ico {
+  width: 38px; height: 38px; border-radius: 12px; flex: none;
+  background: var(--surface2); color: var(--accent-ink);
+  display: grid; place-items: center;
+}
+.task-ico.ok { background: var(--ok-soft); color: var(--ok); }
+.task-ico svg { width: 19px; height: 19px; }
+.task-info { flex: 1; min-width: 0; }
+.task-title { font-size: 15px; font-weight: 650; display: flex; align-items: center; gap: 6px; }
+.task-sub { font-size: 12px; color: var(--ink2); margin-top: 1px; }
+
+/* Segmented progress bar */
+.seg-bar { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; height: 6px; }
+.seg-bar span { border-radius: 3px; background: var(--surface2); }
+.seg-bar span.on { background: var(--accent); }
+.seg-bar.done span.on { background: var(--ok); }
+
+/* Linear progress bar */
+.pbar { height: 7px; border-radius: 99px; background: var(--surface2); overflow: hidden; }
+.pbar-fill { height: 100%; border-radius: 99px; background: var(--accent); transition: width .2s ease; }
+.pbar-fill.ok { background: var(--ok); }
+
+/* Timeline Layout (Theme 03 Today) */
+.tl-wrap { position: relative; padding-left: 22px; display: grid; gap: 12px; }
+.tl-wrap::before {
+  content: ""; position: absolute; left: 7px; top: 8px; bottom: 8px; width: 2px;
+  background: var(--line);
+}
+.tl-node { position: relative; }
+.tl-dot {
+  position: absolute; left: -20px; top: 18px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--surface); border: 2.5px solid var(--ink3);
+}
+.tl-node.is-now .tl-dot { border-color: var(--accent); background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+.tl-node.is-done .tl-dot { border-color: var(--ok); background: var(--ok); }
+.tl-now-line {
+  position: relative; display: flex; align-items: center; gap: 8px;
+  font-size: 11px; font-weight: 700; color: var(--accent-ink); margin: 2px 0;
+}
+.tl-now-line::before {
+  content: ""; position: absolute; left: -19px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent);
+}
+.tl-now-line::after { content: ""; flex: 1; height: 1.5px; background: var(--accent); opacity: .55; }
+
+/* Bento Grid (Theme 04 Today) */
+.bento-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.bento-tile {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card);
+  padding: 14px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+  box-shadow: var(--shadow); min-height: 146px;
+}
+.bento-tile.wide { grid-column: 1 / -1; min-height: auto; }
+.bento-head { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; font-weight: 600; color: var(--ink2); }
+.bento-big { font-size: 24px; font-weight: 750; letter-spacing: -.02em; line-height: 1.1; }
+.ring-wrap { display: flex; align-items: center; gap: 12px; }
+.ring-svg { width: 58px; height: 58px; flex: none; transform: rotate(-90deg); }
+.ring-bg { fill: none; stroke: var(--surface2); stroke-width: 6; }
+.ring-fg { fill: none; stroke: var(--accent); stroke-width: 6; stroke-linecap: round; transition: stroke-dashoffset .25s ease; }
+.ring-fg.ok { stroke: var(--ok); }
+
+/* Editorial Motto / Prose */
+.motto-box {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card);
+  padding: 14px 16px; margin-bottom: 12px;
+}
+.motto-box blockquote {
+  margin: 4px 0 6px; padding-left: 11px; border-left: 2.5px solid var(--accent);
+  font-family: var(--prose-font); font-size: 15px; line-height: 1.65; color: var(--ink);
+}
+.motto-box cite { font-style: normal; font-size: 11.5px; color: var(--ink3); }
+
+/* Todo Row */
+.todo-row {
+  display: flex; align-items: flex-start; gap: 11px;
+  padding: 11px 0; border-bottom: 1px solid var(--line);
+}
+.todo-row:last-child { border-bottom: 0; padding-bottom: 2px; }
+.todo-row:first-child { padding-top: 2px; }
+.chk {
+  width: 21px; height: 21px; border-radius: 50%; flex: none; margin-top: 1px;
+  border: 2px solid var(--ink3); display: grid; place-items: center;
+  transition: background .15s, border-color .15s;
+}
+.chk.checked { background: var(--ok); border-color: var(--ok); color: #fff; }
+.chk svg { width: 12px; height: 12px; }
+.todo-body { flex: 1; min-width: 0; }
+.todo-t { font-size: 14.5px; font-weight: 550; }
+.todo-row.done .todo-t { text-decoration: line-through; color: var(--ink3); }
+.todo-n { font-size: 12px; color: var(--ink2); margin-top: 2px; }
+
+/* Money Screen */
+.money-hero {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card);
+  padding: 16px; box-shadow: var(--shadow); margin-bottom: 12px;
+}
+.money-month { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.money-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.kpi-cell small { display: block; font-size: 11.5px; color: var(--ink2); margin-bottom: 2px; }
+.kpi-cell b { font-size: 17px; font-weight: 750; letter-spacing: -.02em; }
+.kpi-cell b.out { color: var(--ink); }
+.kpi-cell b.in { color: var(--ok); }
+.kpi-cell b.net { color: var(--accent-ink); }
+
+.chip-row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 10px; scrollbar-width: none; }
+.cat-bar-row {
+  display: grid; grid-template-columns: 46px minmax(0, 1fr) 68px 34px;
+  align-items: center; gap: 8px; width: 100%; padding: 7px 6px; border-radius: 9px;
+  text-align: left; font-size: 12.5px;
+}
+.cat-bar-row[aria-pressed="true"] { background: var(--accent-soft); }
+.money-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 0; border-bottom: 1px solid var(--line);
+}
+.money-item:last-child { border-bottom: 0; }
+
+/* Calendar & Heatmap */
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; text-align: center; }
+.cal-wd { font-size: 11px; color: var(--ink3); padding-bottom: 4px; }
+.cal-cell {
+  aspect-ratio: 1; border-radius: 12px; font-size: 13px; font-weight: 600;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  position: relative; color: var(--ink); border: 1.5px solid transparent;
+}
+.cal-cell.done { background: var(--ok-soft); color: var(--ok); }
+.cal-cell.part { background: var(--accent-soft); color: var(--accent-ink); }
+.cal-cell.miss { border-color: var(--miss-ring); color: var(--ink2); }
+.cal-cell.free { color: var(--ink3); }
+.cal-cell.sel { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.cal-dot { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .75; }
+
+.heatmap { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; margin-top: 8px; }
+.hm-cell { aspect-ratio: 1; border-radius: 4px; background: var(--surface2); border: 1.5px solid transparent; }
+.hm-cell.on { background: var(--ok); }
+.hm-cell.late { background: var(--accent); }
+.hm-cell.miss { background: transparent; border-color: var(--miss-ring); }
+.hm-cell.ex { background: var(--surface2); border: 1.5px dotted var(--ink3); }
+
+/* More Grid */
+.more-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.more-tile {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card);
+  padding: 15px 14px; text-align: left; display: grid; gap: 10px; box-shadow: var(--shadow);
+}
+.more-tile strong { font-size: 15px; display: block; }
+.more-tile small { font-size: 12px; color: var(--ink2); }
+
+/* Quick link strip on brief Today */
+.quick-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+
+/* Bottom Tab Bar */
+.tabbar {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
+  background: var(--tab-bg); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  border-top: 1px solid var(--line);
+  padding: 6px 8px 18px;
+}
+.tabbar button {
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 5px 2px; font-size: 11px; font-weight: 550; color: var(--ink3);
+}
+.tabbar button svg { width: 21px; height: 21px; }
+.tabbar button[aria-current="page"] { color: var(--accent-ink); font-weight: 700; }
+
+/* Bottom Sheet Overlay inside phone */
+.sheet-backdrop {
+  position: absolute; inset: 0; z-index: 30;
+  background: rgba(0,0,0,.52); backdrop-filter: blur(3px);
+  display: flex; align-items: flex-end; justify-content: center;
+  animation: fadeIn .16s ease;
+}
+.sheet-box {
+  width: 100%; max-height: 82%; overflow-y: auto;
+  background: var(--surface); color: var(--ink);
+  border-top-left-radius: 24px; border-top-right-radius: 24px;
+  border-top: 1px solid var(--line);
+  padding: 10px 18px 24px;
+  display: grid; gap: 14px;
+  animation: slideUp .18s ease;
+}
+.sheet-handle { width: 38px; height: 4px; border-radius: 99px; background: var(--ink3); opacity: .45; margin: 0 auto 2px; }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; }
+.sheet-head h3 { margin: 0; font-size: 17px; }
+.field-in {
+  width: 100%; min-height: 44px; padding: 10px 13px;
+  border-radius: var(--r-ctrl);
+  background: var(--surface2); border: 1.5px solid var(--line);
+  color: var(--ink); font-size: 14.5px;
+}
+.field-in:focus { outline: none; border-color: var(--accent); background: var(--surface); }
+.field-lbl { display: grid; gap: 5px; font-size: 12.5px; font-weight: 600; color: var(--ink2); }
+.duo { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.toast {
+  position: absolute; left: 16px; right: 16px; bottom: 84px; z-index: 25;
+  background: var(--ink); color: var(--bg);
+  padding: 10px 14px; border-radius: 12px; font-size: 12.5px; font-weight: 600;
+  display: flex; align-items: center; justify-content: space-between;
+  box-shadow: 0 10px 24px rgba(0,0,0,.3);
+}
+
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slideUp { from { transform: translateY(28px); } to { transform: translateY(0); } }
+</style>
+</head>
+<body>
+
+<header class="wb-header">
+  <div class="wb-header-in">
+    <div class="wb-title">
+      <h1>life-sci（self-mngt）現代 APP 設計樣機</h1>
+      <span>demo 2026-11-26 16:30 · 無外部依賴 · 可互動</span>
+    </div>
+    <div class="pill-group" role="group" aria-label="預覽模式">
+      <button type="button" class="pill accent" data-wb="mode:single" aria-pressed="true">單機互動體驗</button>
+      <button type="button" class="pill accent" data-wb="mode:compare" aria-pressed="false">五款並排對比</button>
+    </div>
+    <div class="pill-group" role="group" aria-label="導覽階段">
+      <button type="button" class="pill" data-wb="nav:stage1" aria-pressed="true">階段一：3 Tab（相容 e2e）</button>
+      <button type="button" class="pill" data-wb="nav:stage2" aria-pressed="false">階段二：4 Tab＋週條</button>
+    </div>
+    <div class="pill-group" id="vp-group" role="group" aria-label="視窗尺寸">
+      <button type="button" class="pill" data-wb="vp:phone" aria-pressed="true">手機 390px</button>
+      <button type="button" class="pill" data-wb="vp:fold" aria-pressed="false">摺疊雙欄 780px</button>
+    </div>
+  </div>
+  <div class="wb-bar">
+    <div class="pill-group" id="theme-group" role="group" aria-label="風格選擇">
+      <button type="button" class="pill" data-wb="theme:obsidian" aria-pressed="true">01 石墨現代卡（共識主推）</button>
+      <button type="button" class="pill" data-wb="theme:calm" aria-pressed="false">02 靜謐原生淺色</button>
+      <button type="button" class="pill" data-wb="theme:timeline" aria-pressed="false">03 時間軸日程</button>
+      <button type="button" class="pill" data-wb="theme:bento" aria-pressed="false">04 Bento 儀表</button>
+      <button type="button" class="pill" data-wb="theme:paper" aria-pressed="false">05 溫潤紙墨手記</button>
+    </div>
+    <div class="pill-group" id="compare-screen-group" role="group" aria-label="對比頁面" hidden>
+      <button type="button" class="pill" data-wb="screen:today" aria-pressed="true">今日</button>
+      <button type="button" class="pill" data-wb="screen:todos" aria-pressed="false">待辦</button>
+      <button type="button" class="pill" data-wb="screen:money" aria-pressed="false">帳本</button>
+      <button type="button" class="pill" data-wb="screen:rules" aria-pressed="false">規則</button>
+      <button type="button" class="pill" data-wb="screen:calendar" aria-pressed="false">日曆手記</button>
+      <button type="button" class="pill" data-wb="screen:stats" aria-pressed="false">統計</button>
+    </div>
+  </div>
+</header>
+
+<main class="wb-main" id="wb-root"></main>
+
+<script>
+(() => {
+  /* ========================================================================
+     Design Metadata for the 5 Styles
+     ======================================================================== */
+  const THEMES = {
+    obsidian: {
+      id: "obsidian",
+      badge: "Round 2 四方共識主推",
+      name: "01 · 石墨現代卡（Obsidian Card）",
+      short: "深石墨層次＋純化琥珀主動作",
+      desc: "保留 life-sci 冷靜、克制、黑橙識別的靈魂，但告別純黑底、實心橘輸入框與深紅頂部條。用三層深石墨表面、16px 圓角卡片與語義色解綁，成為既專業又像原生 App 的長期主力外觀。",
+      swatches: [
+        { name: "畫布", hex: "#0D0F13" },
+        { name: "卡片", hex: "#161920" },
+        { name: "主動作", hex: "#F59E0B" },
+        { name: "完成", hex: "#34D399" }
+      ],
+      points: [
+        "100% 相容階段一 3 Tab 與首頁 3 行邊界，不破壞現有 e2e 契約",
+        "琥珀橙只留給主要動作與焦點進度，漏記維持中性描邊（反焦慮）",
+        "全站統一系統無襯線字體，襯線僅留給格言、復盤與手記正文",
+        "所有彈窗改為貼底滑出 Bottom Sheet，單手大拇指即可操作"
+      ]
+    },
+    calm: {
+      id: "calm",
+      badge: "日間低壓首選",
+      name: "02 · 靜謐原生淺色（Calm Native）",
+      short: "Apple Health × Things 3 柔灰白卡",
+      desc: "為日間與淺色偏好者設計的現代原生視覺。柔和淺灰畫布托出純白微陰影卡片，搭配沉靜松石綠主色，對待辦、習慣打卡與帳本明細有極高的閱讀舒適度。",
+      swatches: [
+        { name: "畫布", hex: "#F2F4F7" },
+        { name: "卡片", hex: "#FFFFFF" },
+        { name: "主動作", hex: "#0F766E" },
+        { name: "完成", hex: "#16A34A" }
+      ],
+      points: [
+        "清晰的白卡層次與留白，取代原本「細線切文字」的報表感",
+        "柔和的「昨天空了」接上卡，大幅降低補做時的心理阻力",
+        "非常適合搭配「01 石墨現代卡」作為深／淺雙模式官方組合"
+      ]
+    },
+    timeline: {
+      id: "timeline",
+      badge: "時段排程特化",
+      name: "03 · 時間軸日程（Timeline Now）",
+      short: "Structured 風格・一週膠囊＋16:30 時間流",
+      desc: "將 self-mngt 獨有的「時段窗口（now / later / past）」具象化為直向時間軸。頂部內建一週七天膠囊列，收盤後的市場復盤、晚間待辦與隨時鍛鍊依時間自然排開。",
+      swatches: [
+        { name: "畫布", hex: "#F7F8FA" },
+        { name: "卡片", hex: "#FFFFFF" },
+        { name: "現在線", hex: "#2563EB" },
+        { name: "完成", hex: "#059669" }
+      ],
+      points: [
+        "頂部七天膠囊列讓日曆狀態一目了然，點日期直接切手記",
+        "明顯的「16:30 現在」時間線，區分進行中、已過與稍後時段",
+        "沒有固定時段的鍛鍊獨立放在「隨時可做」膠囊卡中"
+      ]
+    },
+    bento: {
+      id: "bento",
+      badge: "一屏全局掃讀",
+      name: "04 · Bento 模組儀表（Bento Modular）",
+      short: "Apple Fitness × Copilot 雙欄磚塊",
+      desc: "把今日首頁升級為 2 欄圓角小工具網格：鍛鍊用 SVG 進度環＋一鍵膠囊、市場復盤顯示待驗證問題數、待辦與本月收支各佔一格，一打開 App 即掌握全天狀態。",
+      swatches: [
+        { name: "畫布", hex: "#08090C" },
+        { name: "磚塊", hex: "#13161E" },
+        { name: "強調", hex: "#FB923C" },
+        { name: "完成", hex: "#2DD4BF" }
+      ],
+      points: [
+        "所有視覺化均以真實資料驅動（無假股價折線、無連續天數）",
+        "20px 圓角大磚塊＋大字號 tabular 數字，一眼掃讀效率最高",
+        "適合高頻開啟記錄、偏好儀表板視野的使用者"
+      ]
+    },
+    paper: {
+      id: "paper",
+      badge: "閱讀與反思導向",
+      name: "05 · 溫潤紙墨手記（Editorial Paper）",
+      short: "Craft × Day One 暖米紙色與襯線正文",
+      desc: "呼應 self-mngt 豐富的文字沉澱（每日格言、市場復盤、日末總結、每日手記）。以暖紙色與赤陶棕建立像精裝手帳般的溫潤質地，UI 維持現代簡潔，僅在標題與反思正文使用襯線字。",
+      swatches: [
+        { name: "紙底", hex: "#F8F4EC" },
+        { name: "卡面", hex: "#FFFDF8" },
+        { name: "赤陶", hex: "#A64B2A" },
+        { name: "墨綠", hex: "#2E6F56" }
+      ],
+      points: [
+        "保留原有紙色淺色模式的靈魂，但大幅提升排版層級與現代感",
+        "在今日頁優雅呈現每日格言，在手記頁呈現寬鬆舒適的閱讀節奏",
+        "零插畫依賴，完全靠紙感色階、邊線與字體對比營造質感"
+      ]
+    }
+  };
+
+  /* ========================================================================
+     Authentic Demo Data (from demo-v2.json & demo-rules.json, 2026-11-26 16:30)
+     ======================================================================== */
+  const STATE = {
+    wbMode: "single",       // single | compare
+    navMode: "stage1",      // stage1 (3 tabs) | stage2 (4 tabs + week strip)
+    vpMode: "phone",        // phone | fold
+    theme: "obsidian",
+    screen: "today",        // today | todos | money | rules | calendar | stats | more
+    todayMode: "brief",     // brief | all
+    sheet: null,            // null | quick | todo | money | market | exercise
+    toast: "",
+    pendingSync: 0,
+
+    // Domain data (mutable interactively!)
+    exercise: { minutes: 0, target: 10, regular: 20, missedYesterday: true, entries: [] },
+    piano: { minutes: 0, target: 15, regular: 30, missedYesterday: true },
+    market: {
+      done: false,
+      level: "std",
+      dueQuestion: "明天成交額能否回到昨天以上，若不能，是否繼續觀望？",
+      verdict: "",
+      obs: ""
+    },
+    todos: [
+      { id: "t1", title: "整理本週復盤筆記", due: "2026-11-26", time: "20:00", note: "標出還有疑問的地方。", done: false },
+      { id: "t2", title: "取洗好的外套", due: "2026-11-27", time: "", note: "", done: false },
+      { id: "t3", title: "預約週末的羽毛球場", due: "", time: "", note: "看看室內場地。", done: false },
+      { id: "t4", title: "匯出下月日曆提醒 reminders.ics", due: "2026-11-25", time: "", note: "已匯入手機日曆", done: true }
+    ],
+    moneyFilter: { kind: "", cat: "" },
+    money: [
+      { id: "m1", date: "2026-11-26", kind: "out", amount: 12.00, cat: "餐飲", note: "早飯" },
+      { id: "m2", date: "2026-11-25", kind: "out", amount: 32.50, cat: "餐飲", note: "午飯" },
+      { id: "m3", date: "2026-11-25", kind: "out", amount: 6.00, cat: "交通", note: "地鐵" },
+      { id: "m4", date: "2026-11-24", kind: "out", amount: 28.00, cat: "餐飲", note: "午飯" },
+      { id: "m5", date: "2026-11-22", kind: "out", amount: 45.00, cat: "娛樂", note: "羽毛球場地" },
+      { id: "m6", date: "2026-11-21", kind: "out", amount: 134.20, cat: "餐飲", note: "買菜" },
+      { id: "m7", date: "2026-11-20", kind: "in",  amount: 42.60, cat: "理財", note: "利息" },
+      { id: "m8", date: "2026-11-18", kind: "out", amount: 58.00, cat: "學習", note: "琴譜" },
+      { id: "m9", date: "2026-11-15", kind: "out", amount: 112.50, cat: "餐飲", note: "買菜" },
+      { id: "m10", date: "2026-11-14", kind: "out", amount: 89.90, cat: "購物", note: "日用品" },
+      { id: "m11", date: "2026-11-12", kind: "out", amount: 100.00, cat: "交通", note: "公交卡充值" },
+      { id: "m12", date: "2026-11-10", kind: "in",  amount: 9000.00, cat: "工資", note: "工資到帳" },
+      { id: "m13", date: "2026-11-08", kind: "out", amount: 156.00, cat: "餐飲", note: "請同學吃飯" },
+      { id: "m14", date: "2026-11-07", kind: "out", amount: 200.00, cat: "人情", note: "朋友生日" },
+      { id: "m15", date: "2026-11-05", kind: "out", amount: 38.00, cat: "交通", note: "打車" },
+      { id: "m16", date: "2026-11-03", kind: "out", amount: 96.40, cat: "餐飲", note: "買菜" },
+      { id: "m17", date: "2026-11-01", kind: "out", amount: 2600.00, cat: "居住", note: "房租" }
+    ],
+    rules: [
+      { id: "demo_move", title: "每天動一動", ask: "今天動夠了嗎？", tracked_by: "exercise", conditional: false, kept: "", tag: "", action: "明早出門提前一站下車，走過去。" },
+      { id: "demo_water", title: "上午兩杯水", ask: "中午前喝完兩杯水了嗎？", tracked_by: "", conditional: false, kept: "y", tag: "", action: "今晚把杯子裝滿，放在電腦旁邊。" },
+      { id: "demo_desk", title: "收工先收桌面", ask: "收工前把桌面清空了嗎？", tracked_by: "", conditional: false, kept: "", tag: "", action: "明天 17:50 設一個鬧鐘，響了就先收桌面。" },
+      { id: "demo_meeting", title: "開會先寫目的", ask: "開會前寫下要定的事了嗎？", tracked_by: "", conditional: true, kept: "", tag: "", action: "把下一場會的目的寫進日程標題。" },
+      { id: "demo_wait", title: "大件等一晚", ask: "買大件前等了一晚嗎？", tracked_by: "", conditional: true, kept: "", tag: "", action: "把購物軟體的免密支付關掉。" }
+    ],
+    ruleTags: [
+      { id: "rushed", label: "趕時間", action: "明天把這件事提前 15 分鐘。" },
+      { id: "low_energy", label: "沒力氣", action: "明天只做最小的一步。" },
+      { id: "slipped", label: "沒想起來", action: "把提示貼在當天一定會看到的地方。" },
+      { id: "interrupted", label: "被打斷", action: "寫下停在哪一步，回來先看這句。" }
+    ],
+    calDate: "2026-11-26",
+    statsSpan: "week"
+  };
+
+  /* ========================================================================
+     Clean Inline SVG Icons (Unified Stroke Style — No Emoji Mixing)
+     ======================================================================== */
+  const ICO = {
+    sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></svg>',
+    todo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m4 7 2 2 4-4.5M13 7h7M4 16l2 2 4-4.5M13 16h7"/></svg>',
+    more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/></svg>',
+    wallet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18M15.5 14.5h2.5"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+    pulse: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.2-6 4 12 2.6-6H21"/></svg>',
+    market: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3.5" width="16" height="17" rx="2.5"/><path d="M8 9h8M8 13h5M8 17h3"/></svg>',
+    rules: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="5" cy="6" r="1.2" fill="currentColor"/><circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="5" cy="18" r="1.2" fill="currentColor"/></svg>',
+    cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
+    stats: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19v-7M12 19V5M19 19v-4"/></svg>',
+    book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16.5H6.5A2.5 2.5 0 0 0 4 22Z"/><path d="M4 5.5V20"/></svg>',
+    moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a7.5 7.5 0 1 0 10.5 10.5Z"/></svg>',
+    sliders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="17" r="2"/></svg>',
+    check: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-6.5"/></svg>',
+    spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4M12 17v4M4.9 7l3.5 2M15.6 15l3.5 2M4.9 17l3.5-2M15.6 9l3.5-2"/></svg>',
+    x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>'
+  };
+
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+  const fmtMoney = (n) => n.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  function getMoneySummary(filter = { kind: "", cat: "" }) {
+    const list = STATE.money.filter((r) => (!filter.kind || r.kind === filter.kind) && (!filter.cat || r.cat === filter.cat));
+    let out = 0, inn = 0;
+    const catMap = {};
+    for (const r of list) {
+      if (r.kind === "out") { out += r.amount; catMap[r.cat] = (catMap[r.cat] || 0) + r.amount; }
+      else inn += r.amount;
+    }
+    const cats = Object.entries(catMap).sort((a, b) => b[1] - a[1]);
+    return { list, out, inn, net: inn - out, cats };
+  }
+
+  function showToast(msg) {
+    STATE.toast = msg;
+    render();
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => { STATE.toast = ""; render(); }, 2200);
+  }
+
+  /* ========================================================================
+     Screen Renderers (Theme-aware so every theme shows its true layout!)
+     ======================================================================== */
+
+  function renderWeekStrip() {
+    const days = [
+      { wd: "一", d: "23", iso: "2026-11-23", st: "done" },
+      { wd: "二", d: "24", iso: "2026-11-24", st: "done" },
+      { wd: "三", d: "25", iso: "2026-11-25", st: "miss" },
+      { wd: "四", d: "26", iso: "2026-11-26", st: "part" },
+      { wd: "五", d: "27", iso: "2026-11-27", st: "none" },
+      { wd: "六", d: "28", iso: "2026-11-28", st: "none" },
+      { wd: "日", d: "29", iso: "2026-11-29", st: "none" }
+    ];
+    return `<div class="week-strip" aria-label="本週快捷日曆">
+      ${days.map((x) => `
+        <button type="button" class="day-cap st-${x.st}${STATE.calDate === x.iso ? " is-sel" : ""}" data-act="pick-week-day" data-val="${x.iso}">
+          <span>${x.wd}</span><b class="num">${x.d}</b><i></i>
+        </button>`).join("")}
+    </div>`;
+  }
+
+  function renderComeback() {
+    const needEx = STATE.exercise.missedYesterday && STATE.exercise.minutes < STATE.exercise.target;
+    const needPn = STATE.piano.missedYesterday && STATE.piano.minutes < STATE.piano.target;
+    if (!needEx && !needPn) return "";
+    return `<section class="comeback-card" aria-label="漏了一天接上">
+      <div class="comeback-top">${ICO.spark.replace("<svg", '<svg width="15" height="15"')} 昨天空了 · 今天做最低檔就算接上</div>
+      ${needEx ? `<div class="comeback-row">
+        <div><span>鍛鍊</span><small>平時 ${STATE.exercise.regular} 分鐘 → 今日接上 ${STATE.exercise.target} 分鐘</small></div>
+        <button type="button" class="btn-pill primary" data-act="quick-ex" data-val="10">＋10 分鐘</button>
+      </div>` : ""}
+      ${needPn ? `<div class="comeback-row">
+        <div><span>練琴（示例）</span><small>平時 ${STATE.piano.regular} 分鐘 → 今日接上 ${STATE.piano.target} 分鐘</small></div>
+        <button type="button" class="btn-pill soft" data-act="quick-piano" data-val="15">＋15 分鐘</button>
+      </div>` : ""}
+    </section>`;
+  }
+
+  function renderSegBar(val, target) {
+    const filled = Math.min(10, Math.round((val / target) * 10));
+    const done = val >= target;
+    return `<div class="seg-bar${done ? " done" : ""}" aria-hidden="true">
+      ${Array.from({ length: 10 }, (_, i) => `<span class="${i < filled ? "on" : ""}"></span>`).join("")}
+    </div>`;
+  }
+
+  function renderToday(themeId) {
+    const ex = STATE.exercise;
+    const exDone = ex.minutes >= ex.target;
+    const exStep = Math.max(1, Math.min(10, ex.target - ex.minutes));
+    const openTodos = STATE.todos.filter((t) => !t.done);
+    const nextTodo = openTodos[0];
+    const rulesLeft = STATE.rules.filter((r) => !r.tracked_by && !r.kept).length;
+    const moneySum = getMoneySummary();
+    const showWeek = STATE.navMode === "stage2" || themeId === "timeline";
+
+    const addAct = STATE.navMode === "stage2" ? "open-sheet:quick" : "open-sheet:todo";
+    const addLabel = STATE.navMode === "stage2" ? "快速新增" : "新建待辦";
+
+    const header = `
+      <div class="scr-head">
+        <div>
+          <span class="scr-head-meta num">11月26日 週四 · 16:30</span>
+          <h2>今日</h2>
+        </div>
+        <button type="button" class="icon-btn primary" data-act="${addAct}" aria-label="${addLabel}" title="${addLabel}">${ICO.plus}</button>
+      </div>
+      ${showWeek ? renderWeekStrip() : ""}
+      <div class="seg" role="group" aria-label="今日視圖切換">
+        <button type="button" data-act="today-mode" data-val="brief" aria-pressed="${STATE.todayMode === "brief"}">焦點（3 項）</button>
+        <button type="button" data-act="today-mode" data-val="all" aria-pressed="${STATE.todayMode === "all"}">全部安排（6）</button>
+      </div>
+    `;
+
+    // Motto for Paper theme or All mode
+    const motto = (themeId === "paper" || STATE.todayMode === "all") ? `
+      <div class="motto-box">
+        <span class="tag">今日格言</span>
+        <blockquote>「絕不連漏兩次。漏了一天是意外，第二天接上就是習慣的開始。」</blockquote>
+        <cite>— life-sci 自律備忘</cite>
+      </div>` : "";
+
+    // All Schedule Mode (Unified visual language — no terminal jump!)
+    if (STATE.todayMode === "all") {
+      return header + motto + renderComeback() + `
+        <div class="sec-label"><span>現在可以做</span><span class="num">3 項</span></div>
+        <div class="stack">
+          <div class="card task-card">
+            <div class="task-top">
+              <div class="task-ico${STATE.market.done ? " ok" : ""}">${ICO.market}</div>
+              <div class="task-info">
+                <div class="task-title">市場復盤 ${STATE.market.done ? '<span class="tag ok">已完成</span>' : '<span class="tag warn">1 題待驗證</span>'}</div>
+                <div class="task-sub">A股交易日 · 15:00–23:00 · 剩 6h 30m</div>
+              </div>
+              <button type="button" class="btn-pill ${STATE.market.done ? "ok" : "primary"}" data-act="open-sheet:market">${STATE.market.done ? "修改" : "寫復盤"}</button>
+            </div>
+          </div>
+          <div class="card task-card">
+            <div class="task-top">
+              <div class="task-ico${exDone ? " ok" : ""}">${ICO.pulse}</div>
+              <div class="task-info">
+                <div class="task-title">鍛鍊 <span class="num tag ${exDone ? "ok" : ""}">${ex.minutes}/${ex.target} 分</span></div>
+                <div class="task-sub">全天 · 昨天空了，今日最低檔 10 分鐘</div>
+              </div>
+              <button type="button" class="btn-pill ${exDone ? "ok" : "soft"}" data-act="quick-ex" data-val="${exDone ? 5 : exStep}">${exDone ? "＋5 分" : "＋" + exStep + " 分"}</button>
+            </div>
+            ${renderSegBar(ex.minutes, ex.target)}
+          </div>
+          <div class="card task-card">
+            <div class="task-top">
+              <div class="task-ico${STATE.piano.minutes >= STATE.piano.target ? " ok" : ""}">${ICO.book}</div>
+              <div class="task-info">
+                <div class="task-title">練琴（示例） <span class="num tag">${STATE.piano.minutes}/${STATE.piano.target} 分</span></div>
+                <div class="task-sub">全天 · 提醒 19:30</div>
+              </div>
+              <button type="button" class="btn-pill soft" data-act="quick-piano" data-val="15">＋15 分</button>
+            </div>
+          </div>
+        </div>
+        <div class="sec-label"><span>稍後時段</span><span class="num">2 項</span></div>
+        <div class="stack">
+          <div class="card card-tight">
+            <div class="task-top">
+              <div class="task-ico">${ICO.book}</div>
+              <div class="task-info">
+                <div class="task-title">閱讀（示例）</div>
+                <div class="task-sub">21:00 開始 · 本週 2 / 3 天</div>
+              </div>
+              <span class="tag">稍後</span>
+            </div>
+          </div>
+          <div class="card card-tight">
+            <div class="task-top">
+              <div class="task-ico">${ICO.moon}</div>
+              <div class="task-info">
+                <div class="task-title">按時熄燈（示例）</div>
+                <div class="task-sub">22:00–23:30 · 嚴格模式</div>
+              </div>
+              <span class="tag">嚴格</span>
+            </div>
+          </div>
+        </div>
+        <div class="sec-label"><span>待辦與帳本</span></div>
+        <div class="stack">
+          <div class="card card-tight">
+            <div class="task-top">
+              <div class="task-ico">${ICO.wallet}</div>
+              <div class="task-info">
+                <div class="task-title">今日帳本</div>
+                <div class="task-sub">今日 1 筆 · 支出 ¥12.00</div>
+              </div>
+              <button type="button" class="btn-pill soft" data-act="open-sheet:money">＋記一筆</button>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    // Theme 03 · Timeline Layout
+    if (themeId === "timeline") {
+      return header + renderComeback() + `
+        <div class="tl-wrap">
+          <div class="tl-node${STATE.market.done ? " is-done" : " is-now"}">
+            <span class="tl-dot"></span>
+            <div class="card task-card">
+              <div class="task-top">
+                <div class="task-info">
+                  <div class="task-sub num">15:00 – 23:00 · 當前時段</div>
+                  <div class="task-title">市場復盤 ${STATE.market.done ? '<span class="tag ok">已提交</span>' : '<span class="tag warn">1 題待驗證</span>'}</div>
+                </div>
+                <button type="button" class="btn-pill ${STATE.market.done ? "ok" : "primary"}" data-act="open-sheet:market">${STATE.market.done ? "已記" : "寫復盤"}</button>
+              </div>
+            </div>
+          </div>
+          <div class="tl-now-line num">16:30 現在</div>
+          ${nextTodo ? `<div class="tl-node">
+            <span class="tl-dot"></span>
+            <div class="card card-tight">
+              <div class="todo-row">
+                <button type="button" class="chk${nextTodo.done ? " checked" : ""}" data-act="toggle-todo" data-val="${nextTodo.id}" aria-label="完成待辦">${nextTodo.done ? ICO.check : ""}</button>
+                <div class="todo-body">
+                  <div class="task-sub num">今天 ${nextTodo.time || "截止"}</div>
+                  <div class="todo-t">${esc(nextTodo.title)}</div>
+                </div>
+              </div>
+            </div>
+          </div>` : ""}
+        </div>
+        <div class="sec-label"><span>隨時可做</span><span class="num">${ex.minutes}/${ex.target} 分</span></div>
+        <div class="card task-card">
+          <div class="task-top">
+            <div class="task-ico${exDone ? " ok" : ""}">${ICO.pulse}</div>
+            <div class="task-info">
+              <div class="task-title">鍛鍊</div>
+              <div class="task-sub">${exDone ? "今日接上達標！" : "接上最低檔 10 分鐘"}</div>
+            </div>
+            <button type="button" class="btn-pill ${exDone ? "ok" : "primary"}" data-act="quick-ex" data-val="${exDone ? 5 : exStep}">${exDone ? "已達標" : "＋" + exStep + " 分"}</button>
+          </div>
+          <div class="pbar"><div class="pbar-fill${exDone ? " ok" : ""}" data-w="${Math.min(100, Math.round(ex.minutes / ex.target * 100))}"></div></div>
+        </div>
+        <div class="quick-links">
+          <button type="button" class="btn-pill" data-act="go" data-val="rules">規則 · ${rulesLeft} 條未答</button>
+          <button type="button" class="btn-pill" data-act="open-sheet:money">記一筆帳</button>
+          <button type="button" class="btn-pill" data-act="go" data-val="todos">全部待辦 (${openTodos.length})</button>
+        </div>`;
+    }
+
+    // Theme 04 · Bento Grid Layout
+    if (themeId === "bento") {
+      const pct = Math.min(1, ex.minutes / ex.target);
+      const circ = 2 * Math.PI * 23;
+      const offset = (circ * (1 - pct)).toFixed(1);
+      return header + renderComeback() + `
+        <div class="bento-grid">
+          <div class="bento-tile">
+            <div class="bento-head"><span>鍛鍊</span><span class="tag ${exDone ? "ok" : "warn"}">${exDone ? "已接上" : "接上 10m"}</span></div>
+            <div class="ring-wrap">
+              <svg class="ring-svg" viewBox="0 0 56 56">
+                <circle class="ring-bg" cx="28" cy="28" r="23"/>
+                <circle class="ring-fg${exDone ? " ok" : ""}" cx="28" cy="28" r="23" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset}"/>
+              </svg>
+              <div><div class="bento-big num">${ex.minutes}<span style="font-size:13px;color:var(--ink2)">/${ex.target}</span></div><small style="color:var(--ink2)">分鐘</small></div>
+            </div>
+            <div class="duo">
+              <button type="button" class="btn-pill soft" data-act="quick-ex" data-val="5">+5</button>
+              <button type="button" class="btn-pill primary" data-act="quick-ex" data-val="10">+10</button>
+            </div>
+          </div>
+
+          <div class="bento-tile">
+            <div class="bento-head"><span>市場復盤</span><span class="tag ${STATE.market.done ? "ok" : "warn"}">${STATE.market.done ? "已完成" : "開市"}</span></div>
+            <div>
+              <div class="bento-big num">${STATE.market.done ? "已記" : "1"}</div>
+              <small style="color:var(--ink2)">${STATE.market.done ? "今日紀律已記錄" : "個待驗證問題"}</small>
+            </div>
+            <button type="button" class="btn-pill ${STATE.market.done ? "ok" : "primary"}" data-act="open-sheet:market">${STATE.market.done ? "檢視復盤" : "寫復盤"}</button>
+          </div>
+
+          <div class="bento-tile wide">
+            <div class="bento-head"><span>焦點待辦</span><button type="button" class="tag" data-act="go" data-val="todos">剩餘 ${openTodos.length} 項 ›</button></div>
+            ${nextTodo ? `<div class="todo-row">
+              <button type="button" class="chk" data-act="toggle-todo" data-val="${nextTodo.id}" aria-label="完成待辦"></button>
+              <div class="todo-body"><div class="todo-t">${esc(nextTodo.title)}</div><div class="todo-n">${esc(nextTodo.note)}</div></div>
+              <span class="tag warn num">${nextTodo.time || "今天"}</span>
+            </div>` : `<div class="task-sub">今天到期的待辦已清空</div>`}
+          </div>
+
+          <div class="bento-tile">
+            <div class="bento-head"><span>11月支出</span><button type="button" class="tag" data-act="go" data-val="money">帳本 ›</button></div>
+            <div><div class="bento-big num">¥${Math.round(moneySum.out)}</div><small style="color:var(--ink2)">結餘 +¥${Math.round(moneySum.net)}</small></div>
+            <button type="button" class="btn-pill soft" data-act="open-sheet:money">＋記一筆</button>
+          </div>
+
+          <div class="bento-tile">
+            <div class="bento-head"><span>規則打卡</span><button type="button" class="tag" data-act="go" data-val="rules">前往 ›</button></div>
+            <div><div class="bento-big num">${5 - rulesLeft}<span style="font-size:13px;color:var(--ink2)">/5</span></div><small style="color:var(--ink2)">${rulesLeft ? "還有 " + rulesLeft + " 條待答" : "今日全部記完"}</small></div>
+            <button type="button" class="btn-pill" data-act="go" data-val="rules">去記規則</button>
+          </div>
+        </div>`;
+    }
+
+    // Default Brief Today (01 Obsidian, 02 Calm, 05 Paper — Clean 3-row Cards)
+    return header + motto + renderComeback() + `
+      <div class="stack">
+        <div class="card task-card">
+          <div class="task-top">
+            <div class="task-ico${STATE.market.done ? " ok" : ""}">${ICO.market}</div>
+            <div class="task-info">
+              <div class="task-title">市場復盤</div>
+              <div class="task-sub">${STATE.market.done ? "今日已完成復盤" : "1 個上日問題待驗證 · 15:00–23:00"}</div>
+            </div>
+            <button type="button" class="btn-pill ${STATE.market.done ? "ok" : "primary"}" data-act="open-sheet:market">${STATE.market.done ? "已完成" : "寫復盤"}</button>
+          </div>
+        </div>
+
+        <div class="card task-card">
+          <div class="task-top">
+            <div class="task-ico${exDone ? " ok" : ""}">${ICO.pulse}</div>
+            <div class="task-info">
+              <div class="task-title">鍛鍊 <span class="num tag ${exDone ? "ok" : ""}">${ex.minutes}/${ex.target} 分</span></div>
+              <div class="task-sub">${exDone ? "已達標，昨天漏記已接上" : "昨天空了，做 10 分鐘就算接上"}</div>
+            </div>
+            <button type="button" class="btn-pill ${exDone ? "ok" : "soft"}" data-act="quick-ex" data-val="${exDone ? 5 : exStep}">${exDone ? "＋5 分" : "＋" + exStep + " 分"}</button>
+          </div>
+          ${renderSegBar(ex.minutes, ex.target)}
+        </div>
+
+        <div class="card card-tight">
+          ${nextTodo ? `<div class="todo-row">
+            <button type="button" class="chk" data-act="toggle-todo" data-val="${nextTodo.id}" aria-label="完成待辦"></button>
+            <div class="todo-body">
+              <div class="todo-t">${esc(nextTodo.title)}</div>
+              <div class="todo-n">${esc(nextTodo.note || "點擊打勾完成")}</div>
+            </div>
+            <span class="tag warn num">${nextTodo.time || "今天"}</span>
+          </div>` : `<div class="task-top"><div class="task-ico ok">${ICO.todo}</div><div class="task-info"><div class="task-title">待辦已清空</div><div class="task-sub">沒有今天到期或逾期的待辦</div></div><button type="button" class="btn-pill" data-act="go" data-val="todos">檢視</button></div>`}
+        </div>
+      </div>
+
+      <div class="quick-links">
+        <button type="button" class="btn-pill" data-act="go" data-val="todos">全部待辦 · ${openTodos.length} 未完</button>
+        <button type="button" class="btn-pill" data-act="go" data-val="rules">規則 · ${rulesLeft ? rulesLeft + " 條沒記" : "都記了"}</button>
+        <button type="button" class="btn-pill soft" data-act="open-sheet:money">＋記一筆帳</button>
+        <button type="button" class="btn-pill" data-act="go" data-val="calendar">今日手記 ›</button>
+      </div>`;
+  }
+
+  function renderTodos() {
+    const todayItems = STATE.todos.filter((t) => !t.done && t.due === "2026-11-26");
+    const laterItems = STATE.todos.filter((t) => !t.done && t.due && t.due > "2026-11-26");
+    const inboxItems = STATE.todos.filter((t) => !t.done && !t.due);
+    const doneItems = STATE.todos.filter((t) => t.done);
+    const openCount = STATE.todos.length - doneItems.length;
+
+    const groupCard = (label, items, isDone = false) => !items.length ? "" : `
+      <div class="sec-label"><span>${label}</span><span class="num">${items.length}</span></div>
+      <div class="card card-tight">
+        ${items.map((t) => `
+          <div class="todo-row${t.done ? " done" : ""}">
+            <button type="button" class="chk${t.done ? " checked" : ""}" data-act="toggle-todo" data-val="${t.id}" aria-label="切換完成">${t.done ? ICO.check : ""}</button>
+            <div class="todo-body">
+              <div class="todo-t">${esc(t.title)}</div>
+              ${t.note ? `<div class="todo-n">${esc(t.note)}</div>` : ""}
+            </div>
+            ${!isDone && t.due ? `<span class="tag ${t.due === "2026-11-26" ? "warn" : ""} num">${t.due === "2026-11-26" ? (t.time || "今天") : t.due.slice(5)}</span>` : ""}
+          </div>`).join("")}
+      </div>`;
+
+    return `
+      <div class="scr-head">
+        <div>
+          <span class="scr-head-meta num">${openCount} 項未完成 · 獨立於打卡完成率</span>
+          <h2>待辦</h2>
+        </div>
+        <button type="button" class="icon-btn primary" data-act="open-sheet:todo" aria-label="新建待辦">${ICO.plus}</button>
+      </div>
+      ${groupCard("今天到期", todayItems)}
+      ${groupCard("以後到期", laterItems)}
+      ${groupCard("未設日期", inboxItems)}
+      ${groupCard("已完成", doneItems, true)}
+    `;
+  }
+
+  function renderMoney() {
+    const f = STATE.moneyFilter;
+    const sum = getMoneySummary(f);
+    const days = [...new Set(sum.list.map((r) => r.date))];
+    return `
+      <div class="scr-head">
+        <div>
+          <span class="scr-head-meta">按「分」精準彙總 · 本機與私有倉庫</span>
+          <h2>帳本</h2>
+        </div>
+        <button type="button" class="icon-btn primary" data-act="open-sheet:money" aria-label="記一筆帳">${ICO.plus}</button>
+      </div>
+
+      <section class="money-hero">
+        <div class="money-month">
+          <strong class="num" style="font-size:15px">2026年11月</strong>
+          <span class="tag num">${sum.list.length} 筆</span>
+        </div>
+        <div class="money-kpis">
+          <div class="kpi-cell"><small>支出</small><b class="num out">¥${fmtMoney(sum.out)}</b></div>
+          <div class="kpi-cell"><small>收入</small><b class="num in">¥${fmtMoney(sum.inn)}</b></div>
+          <div class="kpi-cell"><small>結餘</small><b class="num net">${sum.net >= 0 ? "+" : ""}¥${fmtMoney(sum.net)}</b></div>
+        </div>
+      </section>
+
+      <div class="chip-row" role="group" aria-label="類型篩選">
+        ${[["", "全部"], ["out", "只看支出"], ["in", "只看收入"]].map(([k, lbl]) => `
+          <button type="button" class="btn-pill ${f.kind === k ? "primary" : ""}" data-act="money-kind" data-val="${k}">${lbl}</button>`).join("")}
+        ${f.cat ? `<button type="button" class="btn-pill danger" data-act="money-cat" data-val="">清除：${esc(f.cat)} ×</button>` : ""}
+      </div>
+
+      ${sum.cats.length ? `<div class="card card-tight" style="margin-bottom:12px">
+        <div class="sec-label" style="margin-top:0"><span>支出分類佔比（點條篩選）</span></div>
+        ${sum.cats.slice(0, 5).map(([cat, amt]) => {
+          const pct = sum.out ? Math.round((amt / sum.out) * 100) : 0;
+          return `<button type="button" class="cat-bar-row" data-act="money-cat" data-val="${esc(cat)}" aria-pressed="${f.cat === cat}">
+            <span>${esc(cat)}</span>
+            <span class="pbar"><span class="pbar-fill" data-w="${Math.max(3, pct)}"></span></span>
+            <span class="num" style="text-align:right;font-weight:600">¥${fmtMoney(amt)}</span>
+            <span class="num" style="text-align:right;color:var(--ink2)">${pct}%</span>
+          </button>`;
+        }).join("")}
+      </div>` : ""}
+
+      <div class="sec-label"><span>收支明細</span></div>
+      <div class="stack">
+        ${days.slice(0, 5).map((d) => {
+          const rows = sum.list.filter((r) => r.date === d);
+          return `<div class="card card-tight">
+            <div style="font-size:12px;color:var(--ink2);font-weight:600;margin-bottom:4px" class="num">${d === "2026-11-26" ? "今天 · 11-26" : d.slice(5)}</div>
+            ${rows.map((r) => `<div class="money-item">
+              <div><strong style="font-size:14px">${esc(r.cat)}</strong><div style="font-size:12px;color:var(--ink2)">${esc(r.note || "無備註")}</div></div>
+              <b class="num" style="color:${r.kind === "in" ? "var(--ok)" : "var(--ink)"}">${r.kind === "in" ? "+" : "-"}¥${fmtMoney(r.amount)}</b>
+            </div>`).join("")}
+          </div>`;
+        }).join("")}
+      </div>`;
+  }
+
+  function renderRules() {
+    const exMet = STATE.exercise.minutes >= STATE.exercise.target;
+    const doneCount = STATE.rules.filter((r) => r.tracked_by ? exMet : Boolean(r.kept)).length;
+    return `
+      <div class="scr-head">
+        <div>
+          <span class="scr-head-meta">只記有沒有按規則做，不看結果</span>
+          <h2>規則</h2>
+        </div>
+        <span class="tag ok num">${doneCount} / ${STATE.rules.length}</span>
+      </div>
+      <div class="stack">
+        ${STATE.rules.map((r) => {
+          if (r.tracked_by) {
+            return `<div class="card task-card">
+              <div class="task-top">
+                <div class="task-info">
+                  <div class="task-title">${esc(r.title)} <span class="tag ${exMet ? "ok" : ""}">${exMet ? "已自動達標" : "由鍛鍊自動判斷"}</span></div>
+                  <div class="task-sub">${esc(r.ask)}</div>
+                </div>
+                ${exMet ? "" : `<button type="button" class="btn-pill soft" data-act="quick-ex" data-val="10">去鍛鍊</button>`}
+              </div>
+            </div>`;
+          }
+          const tagObj = STATE.ruleTags.find((t) => t.id === r.tag);
+          const nextStep = tagObj ? tagObj.action : r.action;
+          return `<div class="card task-card">
+            <div>
+              <div class="task-title">${esc(r.title)} ${r.kept === "y" ? '<span class="tag ok">做到了</span>' : r.kept === "n" ? '<span class="tag warn">沒做到</span>' : r.kept === "na" ? '<span class="tag">不適用</span>' : ""}</div>
+              <div style="font-size:15px;margin-top:4px;font-family:var(--prose-font)">${esc(r.ask)}</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="button" class="btn-pill ${r.kept === "y" ? "ok" : ""}" data-act="rule-ans" data-val="${r.id}:y">做到了</button>
+              <button type="button" class="btn-pill ${r.kept === "n" ? "primary" : ""}" data-act="rule-ans" data-val="${r.id}:n">沒做到</button>
+              ${r.conditional ? `<button type="button" class="btn-pill ${r.kept === "na" ? "soft" : ""}" data-act="rule-ans" data-val="${r.id}:na">不適用</button>` : ""}
+            </div>
+            ${r.kept === "n" ? `
+              <div style="display:grid;gap:8px;padding-top:6px;border-top:1px solid var(--line)">
+                <div style="font-size:11.5px;color:var(--ink2)">原因（選填）：</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  ${STATE.ruleTags.map((t) => `<button type="button" class="btn-pill ${r.tag === t.id ? "soft" : ""}" data-act="rule-tag" data-val="${r.id}:${t.id}">${esc(t.label)}</button>`).join("")}
+                </div>
+                <div style="font-size:12.5px;padding:9px 11px;border-radius:10px;background:var(--surface2);color:var(--ink)">
+                  <strong style="color:var(--accent-ink)">下一步：</strong>${esc(nextStep)}
+                </div>
+              </div>` : ""}
+          </div>`;
+        }).join("")}
+      </div>`;
+  }
+
+  function renderCalendar() {
+    // 2026-11-01 is Sunday -> 6 leading blanks for Mon-start calendar
+    const marks = {
+      2:"done",3:"free",4:"free",5:"done",6:"done",7:"done",9:"done",10:"done",11:"done",12:"done",13:"done",
+      14:"part",15:"done",16:"done",17:"done",18:"done",19:"done",20:"done",21:"done",22:"part",23:"done",
+      24:"done",25:"miss",26:"part"
+    };
+    const cells = [];
+    for (let i = 0; i < 6; i++) cells.push(`<span></span>`);
+    for (let d = 1; d <= 30; d++) {
+      const iso = `2026-11-${String(d).padStart(2, "0")}`;
+      const st = d > 26 ? "free" : (marks[d] || "free");
+      const hasTodo = d === 26 || d === 27 || d === 25;
+      cells.push(`<button type="button" class="cal-cell ${st}${STATE.calDate === iso ? " sel" : ""}" data-act="pick-day" data-val="${iso}">
+        <span class="num">${d}</span>${hasTodo ? '<span class="cal-dot"></span>' : ""}
+      </button>`);
+    }
+
+    const isToday = STATE.calDate === "2026-11-26";
+    const isYest = STATE.calDate === "2026-11-25";
+    const journalNote = isToday
+      ? `今日鍛鍊 ${STATE.exercise.minutes} 分鐘（目標 ${STATE.exercise.target} 分）；市場復盤${STATE.market.done ? "已完成" : "待填寫"}；帳本支出 ¥12.00。`
+      : isYest
+        ? "市場復盤（標準）：震盪、守住紀律；閱讀 25 分鐘；按時熄燈；鍛鍊與練琴漏記（中性標記，次日降檔接上）。"
+        : "當日所有排程已完成。日末總結：「今天按計畫走完，明天早點睡。」";
+
+    return `
+      <div class="scr-head">
+        <div>
+          <span class="scr-head-meta">點選日期回看或補記手記</span>
+          <h2>日曆與手記</h2>
+        </div>
+        <span class="tag num">2026年11月</span>
+      </div>
+      <div class="card" style="margin-bottom:12px">
+        <div class="cal-grid">
+          ${["一","二","三","四","五","六","日"].map((w) => `<span class="cal-wd">${w}</span>`).join("")}
+          ${cells.join("")}
+        </div>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:12px;font-size:11.5px;color:var(--ink2)">
+          <span>● 完成</span><span>● 部分</span><span>○ 漏記（中性框）</span><span>· 待辦</span>
+        </div>
+      </div>
+
+      <div class="sec-label"><span>每日手記 · ${STATE.calDate.slice(5)}</span></div>
+      <div class="card" style="display:grid;gap:10px">
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <span class="tag ${isYest ? "" : "ok"}">${isToday ? "進行中" : isYest ? "隔天可接上" : "全部完成"}</span>
+          <span class="tag num">${isToday ? "支出 ¥12.00" : isYest ? "支出 ¥38.50" : "支出 ¥28.00"}</span>
+        </div>
+        <p style="margin:0;font-family:var(--prose-font);font-size:14.5px;line-height:1.7;color:var(--ink)">${esc(journalNote)}</p>
+      </div>`;
+  }
+
+  function renderStats() {
+    const isW = STATE.statsSpan === "week";
+    const hmEx = ["on","ex","ex","on","on","on","on","on","on","on","on","on","on","on","on","on","on","on","on","on","on","on","on","on","miss","late","on","on"];
+    const hmPn = ["on","on","on","on","on","miss","late","on","on","on","miss","on","on","on","on","on","on","on","on","on","on","on","on","on","miss","on","on","on"];
+    const makeHm = (arr) => `<div class="heatmap">${arr.slice(isW ? 21 : 0).map((s) => `<span class="hm-cell ${s}"></span>`).join("")}</div>`;
+    return `
+      <div class="scr-head">
+        <div>
+          <span class="scr-head-meta">休市・例外・暫停不計，無連續天數焦慮</span>
+          <h2>統計</h2>
+        </div>
+      </div>
+      <div class="seg" role="group">
+        <button type="button" data-act="stats-span" data-val="week" aria-pressed="${isW}">本週</button>
+        <button type="button" data-act="stats-span" data-val="month" aria-pressed="${!isW}">11 月</button>
+      </div>
+      <div class="stack">
+        <div class="card task-card">
+          <div class="task-top">
+            <div class="task-ico">${ICO.pulse}</div>
+            <div class="task-info">
+              <div class="task-title">鍛鍊</div>
+              <div class="task-sub">累計 ${isW ? 50 + STATE.exercise.minutes : 425 + STATE.exercise.minutes} 分鐘</div>
+            </div>
+            <div style="text-align:right">
+              <b class="num" style="font-size:18px">${isW ? (STATE.exercise.minutes >= 10 ? "3/4" : "2/4") : "21/22"}</b>
+              <div style="font-size:11px;color:var(--ok)">隔天接上 100%</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <span class="tag ok num">按時 ${isW ? 2 : 20}</span>
+            <span class="tag num">漏記 ${isW ? 1 : 1}</span>
+            <span class="tag num">豁免 ${isW ? 0 : 2}</span>
+          </div>
+          ${makeHm(hmEx)}
+        </div>
+
+        <div class="card task-card">
+          <div class="task-top">
+            <div class="task-ico ok">${ICO.market}</div>
+            <div class="task-info">
+              <div class="task-title">市場復盤</div>
+              <div class="task-sub">僅計算 A 股交易日</div>
+            </div>
+            <div style="text-align:right">
+              <b class="num" style="font-size:18px">${isW ? (STATE.market.done ? "4/4" : "3/4") : "18/18"}</b>
+              <div style="font-size:11px;color:var(--ink2)">沒漏過</div>
+            </div>
+          </div>
+          ${makeHm(hmPn)}
+        </div>
+
+        <div class="card task-card">
+          <div class="task-top">
+            <div class="task-ico">${ICO.wallet}</div>
+            <div class="task-info">
+              <div class="task-title">帳本摘要</div>
+              <div class="task-sub">不計入打卡完成率 · 支出最多：居住</div>
+            </div>
+            <button type="button" class="btn-pill" data-act="go" data-val="money">詳情 ›</button>
+          </div>
+          <div class="money-kpis">
+            <div class="kpi-cell"><small>支出</small><b class="num">¥${fmtMoney(getMoneySummary().out)}</b></div>
+            <div class="kpi-cell"><small>收入</small><b class="num in">¥${fmtMoney(getMoneySummary().inn)}</b></div>
+            <div class="kpi-cell"><small>結餘</small><b class="num net">+¥${fmtMoney(getMoneySummary().net)}</b></div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function renderMore() {
+    const tiles = [
+      { id: "money", ico: ICO.wallet, title: "帳本", sub: "本月支出 ¥" + Math.round(getMoneySummary().out) },
+      { id: "rules", ico: ICO.rules, title: "規則打卡", sub: STATE.rules.filter((r) => !r.tracked_by && !r.kept).length + " 條待答" },
+      { id: "calendar", ico: ICO.cal, title: "日曆與手記", sub: "回看與補記" },
+      { id: "stats", ico: ICO.stats, title: "統計", sub: "隔天接上率・熱力圖" },
+      { id: "today", ico: ICO.book, title: "模組管理", sub: "排序・暫停・接上設定" },
+      { id: "today", ico: ICO.sliders, title: "設定與同步", sub: "外觀・GitHub Token・ICS" }
+    ];
+    return `
+      <div class="scr-head">
+        <div>
+          <span class="scr-head-meta">全部工具與設定</span>
+          <h2>更多</h2>
+        </div>
+      </div>
+      <div class="more-grid">
+        ${tiles.map((t) => `<button type="button" class="more-tile" data-act="go" data-val="${t.id}">
+          <div class="task-ico">${t.ico}</div>
+          <div><strong>${t.title}</strong><small>${t.sub}</small></div>
+        </button>`).join("")}
+      </div>`;
+  }
+
+  function renderScreenContent(screen, themeId) {
+    switch (screen) {
+      case "todos": return renderTodos();
+      case "money": return renderMoney();
+      case "rules": return renderRules();
+      case "calendar": return renderCalendar();
+      case "stats": return renderStats();
+      case "more": return renderMore();
+      default: return renderToday(themeId);
+    }
+  }
+
+  /* ========================================================================
+     Bottom Sheet Renderers
+     ======================================================================== */
+  function renderSheet() {
+    if (!STATE.sheet) return "";
+    let body = "";
+    if (STATE.sheet === "quick") {
+      body = `
+        <div class="sheet-head"><h3>快速記錄</h3><button type="button" class="icon-btn" data-act="close-sheet">${ICO.x}</button></div>
+        <div class="more-grid">
+          <button type="button" class="more-tile" data-act="open-sheet:money"><div class="task-ico">${ICO.wallet}</div><div><strong>記一筆帳</strong><small>支出 / 收入</small></div></button>
+          <button type="button" class="more-tile" data-act="open-sheet:todo"><div class="task-ico">${ICO.todo}</div><div><strong>新建待辦</strong><small>可設截止時間</small></div></button>
+          <button type="button" class="more-tile" data-act="quick-ex" data-val="10"><div class="task-ico">${ICO.pulse}</div><div><strong>鍛鍊 ＋10 分</strong><small>今日最低檔接上</small></div></button>
+          <button type="button" class="more-tile" data-act="open-sheet:market"><div class="task-ico">${ICO.market}</div><div><strong>寫市場復盤</strong><small>先核對 1 個問題</small></div></button>
+        </div>`;
+    } else if (STATE.sheet === "todo") {
+      body = `
+        <div class="sheet-head"><h3>新建待辦</h3><button type="button" class="icon-btn" data-act="close-sheet">${ICO.x}</button></div>
+        <form id="f-todo" style="display:grid;gap:12px">
+          <label class="field-lbl">事項名稱<input class="field-in" name="title" placeholder="要做什麼？" required></label>
+          <div class="duo">
+            <label class="field-lbl">截止日期<input class="field-in" name="due" type="date" value="2026-11-26"></label>
+            <label class="field-lbl">截止時間<input class="field-in" name="time" type="time" value="21:00"></label>
+          </div>
+          <label class="field-lbl">備註<input class="field-in" name="note" placeholder="補充細節（可不填）"></label>
+          <div class="duo">
+            <button type="button" class="btn-block" data-act="close-sheet">取消</button>
+            <button type="submit" class="btn-block primary">新增待辦</button>
+          </div>
+        </form>`;
+    } else if (STATE.sheet === "money") {
+      body = `
+        <div class="sheet-head"><h3>記一筆帳</h3><button type="button" class="icon-btn" data-act="close-sheet">${ICO.x}</button></div>
+        <form id="f-money" style="display:grid;gap:12px">
+          <div class="duo">
+            <label class="field-lbl">類型
+              <select class="field-in" name="kind"><option value="out">支出</option><option value="in">收入</option></select>
+            </label>
+            <label class="field-lbl">金額（元）<input class="field-in num" name="amount" type="number" step="0.01" min="0.01" placeholder="0.00" required></label>
+          </div>
+          <div class="duo">
+            <label class="field-lbl">分類
+              <select class="field-in" name="cat"><option>餐飲</option><option>交通</option><option>購物</option><option>學習</option><option>娛樂</option><option>居住</option><option>工資</option></select>
+            </label>
+            <label class="field-lbl">備註<input class="field-in" name="note" placeholder="例如：晚飯"></label>
+          </div>
+          <div class="duo">
+            <button type="button" class="btn-block" data-act="close-sheet">取消</button>
+            <button type="submit" class="btn-block primary">儲存這筆</button>
+          </div>
+        </form>`;
+    } else if (STATE.sheet === "market") {
+      body = `
+        <div class="sheet-head"><h3>市場復盤 · 11月26日</h3><button type="button" class="icon-btn" data-act="close-sheet">${ICO.x}</button></div>
+        <div class="card card-tight" style="background:var(--surface2)">
+          <div style="font-size:11.5px;font-weight:700;color:var(--accent-ink);margin-bottom:4px">Step 1 · 先核對上日待驗證問題</div>
+          <div style="font-size:13.5px;font-family:var(--prose-font)">${esc(STATE.market.dueQuestion)}</div>
+        </div>
+        <form id="f-market" style="display:grid;gap:12px">
+          <label class="field-lbl">記錄深度
+            <select class="field-in" name="level">
+              <option value="mini">極簡（漏記後可先寫極簡接上）</option>
+              <option value="std" selected>標準</option>
+              <option value="deep">深度</option>
+            </select>
+          </label>
+          <label class="field-lbl">今日觀察（與盈虧分開記）
+            <textarea class="field-in" name="obs" rows="3" placeholder="寫下今天最重要的盤面觀察與紀律執行...">${esc(STATE.market.obs)}</textarea>
+          </label>
+          <div class="duo">
+            <button type="button" class="btn-block" data-act="close-sheet">存草稿</button>
+            <button type="submit" class="btn-block primary">提交復盤</button>
+          </div>
+        </form>`;
+    }
+    return `<div class="sheet-backdrop" data-act="backdrop"><div class="sheet-box"><div class="sheet-handle"></div>${body}</div></div>`;
+  }
+
+  /* ========================================================================
+     Build One Complete Phone Frame
+     ======================================================================== */
+  function renderDevice(themeId, interactive = true) {
+    const isFold = interactive && STATE.vpMode === "fold";
+    const tabs = STATE.navMode === "stage1"
+      ? [
+          { id: "today", label: "今日", ico: ICO.sun },
+          { id: "todos", label: "待辦", ico: ICO.todo },
+          { id: "more",  label: "更多", ico: ICO.more }
+        ]
+      : [
+          { id: "today", label: "今日", ico: ICO.sun },
+          { id: "todos", label: "待辦", ico: ICO.todo },
+          { id: "money", label: "帳本", ico: ICO.wallet },
+          { id: "more",  label: "更多", ico: ICO.more }
+        ];
+
+    const rightScreen = STATE.screen === "today" ? "calendar" : STATE.screen;
+    const syncText = STATE.pendingSync ? `${STATE.pendingSync} 筆待同步` : "演示 · 已同步";
+
+    return `
+      <div class="device${isFold ? " foldable" : ""}">
+        <div class="device-screen theme-${themeId}" data-theme-frame="${themeId}">
+          <div class="statusbar">
+            <span class="num">16:30</span>
+            <div class="statusbar-right">
+              <button type="button" class="sync-pill${STATE.pendingSync ? " dirty" : ""}" data-act="sync">
+                <span class="sync-dot"></span><span>${syncText}</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="app-body">
+            ${isFold
+              ? `<section class="pane pane-left">${renderToday(themeId)}</section>
+                 <section class="pane pane-right">${renderScreenContent(rightScreen, themeId)}</section>`
+              : `<section class="pane">${renderScreenContent(STATE.screen, themeId)}</section>`}
+          </div>
+
+          <nav class="tabbar" aria-label="主導覽">
+            ${tabs.map((t) => {
+              const cur = STATE.screen === t.id || (t.id === "more" && ["rules","calendar","stats","more"].includes(STATE.screen) && STATE.navMode === "stage2") || (t.id === "more" && ["money","rules","calendar","stats","more"].includes(STATE.screen) && STATE.navMode === "stage1");
+              return `<button type="button" data-act="go" data-val="${t.id}"${cur ? ' aria-current="page"' : ""}>${t.ico}<span>${t.label}</span></button>`;
+            }).join("")}
+          </nav>
+
+          ${interactive ? renderSheet() : ""}
+          ${interactive && STATE.toast ? `<div class="toast"><span>${esc(STATE.toast)}</span></div>` : ""}
+        </div>
+      </div>`;
+  }
+
+  /* ========================================================================
+     Render Whole Workbench
+     ======================================================================== */
+  function applyProgressWidths(root) {
+    // Follow self-mngt's CSP rule: avoid inline style attributes in templates; size via CSSOM.
+    root.querySelectorAll("[data-w]").forEach((el) => { el.style.width = el.dataset.w + "%"; });
+  }
+
+  function render() {
+    // Sync top workbench pills
+    document.querySelectorAll("[data-wb]").forEach((btn) => {
+      const [k, v] = btn.dataset.wb.split(":");
+      const cur = { mode: STATE.wbMode, nav: STATE.navMode, vp: STATE.vpMode, theme: STATE.theme, screen: STATE.screen }[k];
+      btn.setAttribute("aria-pressed", String(cur === v));
+    });
+    document.getElementById("theme-group").hidden = STATE.wbMode === "compare";
+    document.getElementById("vp-group").hidden = STATE.wbMode === "compare";
+    document.getElementById("compare-screen-group").hidden = STATE.wbMode !== "compare";
+
+    const root = document.getElementById("wb-root");
+    if (STATE.wbMode === "single") {
+      const t = THEMES[STATE.theme];
+      const screens = [
+        ["today","今日"],["todos","待辦"],["money","帳本"],
+        ["rules","規則"],["calendar","日曆手記"],["stats","統計"],["more","更多"]
+      ];
+      root.innerHTML = `
+        <div class="single-stage">
+          ${renderDevice(STATE.theme, true)}
+          <aside class="spec-panel">
+            <span class="spec-badge">${esc(t.badge)}</span>
+            <h2>${esc(t.name)}</h2>
+            <p>${esc(t.desc)}</p>
+            <div class="spec-swatches">
+              ${t.swatches.map((s) => `<span class="swatch"><i data-swatch="${s.hex}"></i>${s.name} ${s.hex}</span>`).join("")}
+            </div>
+            <ul class="spec-list">${t.points.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
+            <div>
+              <div style="font-size:12px;color:var(--wb-muted);margin-bottom:8px;font-weight:600">直達檢視各頁面（也可直接在手機內操作）：</div>
+              <div class="spec-screens">
+                ${screens.map(([id, lbl]) => `<button type="button" data-act="go" data-val="${id}" aria-pressed="${STATE.screen === id}">${lbl}</button>`).join("")}
+              </div>
+            </div>
+            <p style="font-size:12px;border-top:1px solid var(--wb-border);padding-top:12px">
+              提示：點選「＋10 分鐘」、「寫復盤」、「打勾待辦」或帳本分類條皆會即時計算，上方同步膠囊會同步跳動。
+            </p>
+          </aside>
+        </div>`;
+    } else {
+      root.innerHTML = `
+        <div class="compare-stage">
+          ${Object.values(THEMES).map((t) => `
+            <div class="compare-col">
+              <div class="compare-cap"><strong>${esc(t.name)}</strong><span>${esc(t.short)}</span></div>
+              ${renderDevice(t.id, false)}
+            </div>`).join("")}
+        </div>`;
+    }
+
+    root.querySelectorAll("[data-swatch]").forEach((el) => { el.style.background = el.dataset.swatch; });
+    applyProgressWidths(root);
+  }
+
+  /* ========================================================================
+     Event Delegation
+     ======================================================================== */
+  document.addEventListener("click", (e) => {
+    const wb = e.target.closest("[data-wb]");
+    if (wb) {
+      const [k, v] = wb.dataset.wb.split(":");
+      if (k === "mode") STATE.wbMode = v;
+      if (k === "nav") STATE.navMode = v;
+      if (k === "vp") STATE.vpMode = v;
+      if (k === "theme") STATE.theme = v;
+      if (k === "screen") STATE.screen = v;
+      render();
+      return;
+    }
+
+    const actEl = e.target.closest("[data-act]");
+    if (!actEl) return;
+    const act = actEl.dataset.act;
+    const val = actEl.dataset.val || "";
+
+    if (act === "backdrop") {
+      if (e.target === actEl) { STATE.sheet = null; render(); }
+      return;
+    }
+    if (act === "close-sheet") { STATE.sheet = null; render(); return; }
+    if (act.startsWith("open-sheet:")) {
+      STATE.sheet = act.split(":")[1];
+      if (STATE.wbMode === "compare") STATE.wbMode = "single";
+      render();
+      return;
+    }
+    if (act === "go") { STATE.screen = val; STATE.sheet = null; render(); return; }
+    if (act === "today-mode") { STATE.todayMode = val; render(); return; }
+    if (act === "stats-span") { STATE.statsSpan = val; render(); return; }
+    if (act === "pick-day") { STATE.calDate = val; render(); return; }
+    if (act === "pick-week-day") { STATE.calDate = val; if (val !== "2026-11-26") STATE.screen = "calendar"; render(); return; }
+    if (act === "sync") {
+      if (STATE.pendingSync > 0) { STATE.pendingSync = 0; showToast("已模擬同步至私有倉庫"); }
+      else showToast("目前為離線示範資料，沒有待上傳紀錄");
+      return;
+    }
+    if (act === "quick-ex") {
+      const m = Number(val) || 10;
+      STATE.exercise.minutes += m;
+      STATE.pendingSync += 1;
+      STATE.sheet = null;
+      showToast(STATE.exercise.minutes >= STATE.exercise.target ? `鍛鍊 ＋${m} 分鐘 · 今日接上已達標！` : `已記錄鍛鍊 ＋${m} 分鐘`);
+      return;
+    }
+    if (act === "quick-piano") {
+      const m = Number(val) || 15;
+      STATE.piano.minutes += m;
+      STATE.pendingSync += 1;
+      showToast(`練琴 ＋${m} 分鐘 · 今日接上已達標！`);
+      return;
+    }
+    if (act === "toggle-todo") {
+      const item = STATE.todos.find((x) => x.id === val);
+      if (item) { item.done = !item.done; STATE.pendingSync += 1; showToast(item.done ? `已完成「${item.title}」` : `已重開「${item.title}」`); }
+      return;
+    }
+    if (act === "money-kind") { STATE.moneyFilter.kind = val; render(); return; }
+    if (act === "money-cat") { STATE.moneyFilter.cat = STATE.moneyFilter.cat === val ? "" : val; render(); return; }
+    if (act === "rule-ans") {
+      const [id, kept] = val.split(":");
+      const r = STATE.rules.find((x) => x.id === id);
+      if (r) { r.kept = kept; if (kept !== "n") r.tag = ""; STATE.pendingSync += 1; render(); }
+      return;
+    }
+    if (act === "rule-tag") {
+      const [id, tag] = val.split(":");
+      const r = STATE.rules.find((x) => x.id === id);
+      if (r) { r.tag = r.tag === tag ? "" : tag; render(); }
+      return;
+    }
+  });
+
+  document.addEventListener("submit", (e) => {
+    const form = e.target;
+    if (!["f-todo", "f-money", "f-market"].includes(form.id)) return;
+    e.preventDefault();
+    const fd = new FormData(form);
+    if (form.id === "f-todo") {
+      STATE.todos.unshift({
+        id: "t" + Date.now(),
+        title: String(fd.get("title") || "").trim(),
+        due: String(fd.get("due") || ""),
+        time: String(fd.get("time") || ""),
+        note: String(fd.get("note") || "").trim(),
+        done: false
+      });
+      STATE.pendingSync += 1;
+      STATE.sheet = null;
+      showToast("已新增待辦事項");
+    } else if (form.id === "f-money") {
+      const amt = Number(fd.get("amount"));
+      if (amt > 0) {
+        STATE.money.unshift({
+          id: "m" + Date.now(),
+          date: "2026-11-26",
+          kind: String(fd.get("kind") || "out"),
+          amount: amt,
+          cat: String(fd.get("cat") || "餐飲"),
+          note: String(fd.get("note") || "").trim()
+        });
+        STATE.pendingSync += 1;
+        STATE.sheet = null;
+        showToast(`已記下 ${fd.get("cat")} ¥${fmtMoney(amt)}`);
+      }
+    } else if (form.id === "f-market") {
+      STATE.market.done = true;
+      STATE.market.level = String(fd.get("level") || "std");
+      STATE.market.obs = String(fd.get("obs") || "");
+      STATE.pendingSync += 1;
+      STATE.sheet = null;
+      showToast("今日市場復盤已提交");
+    }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
