@@ -9,7 +9,7 @@ test("待办从今日到清单、手记和统计，离线重载仍保留最新�
   const day = "2026-12-16";
   const title = "核对清单 <样例>";
   const note = '第一行, "原始记录"\n第二行';
-  const home = '#today .brief-row[data-mid="todo"]';
+  const home = '#today .tile[data-mid="todo"]';
   const journal = '#calendar .jmod[data-mid="todo"]';
   const stats = '#stats .smod[data-mid="todo"]';
   const tab = async (name) => {
@@ -41,7 +41,8 @@ test("待办从今日到清单、手记和统计，离线重载仍保留最新�
   const preview = await b.text(home);
   assert.match(preview, /整理本周复盘笔记/);
   assert.doesNotMatch(preview, /取洗好的外套|预约周末的羽毛球场/);
-  await b.click('#today [data-act="new-todo"]');
+  await b.click('#today [data-act="quick"]');
+  await b.click('#quick-dialog [data-act="new-todo"]');
   await b.type("#todo-title", title);
   await b.type("#todo-due", "2026-12-17");
   await b.type("#todo-note", note);

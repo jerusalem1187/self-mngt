@@ -30,6 +30,7 @@ test("合计用分来加：0.1 + 0.2 就是 0.30，一万笔也不差一分", ()
   assert.equal(M.yuan(M.summarize(list).out), "0.30");
   assert.equal(M.summarize(Array.from({ length: 10000 }, () => list[0])).out, 100000);
   assert.deepEqual([123450, 5, 0, -100, 123456789012].map(M.yuan), ["1,234.50", "0.05", "0.00", "−1.00", "1,234,567,890.12"]);
+  assert.deepEqual([bill("2026-11-01", "out", "1234.50", "餐饮"), bill("2026-11-01", "in", "9", "报销")].map(M.signed), ["−1,234.50", "＋9.00"]);
   assert.deepEqual([0, 0.004, 0.005, 0.5, 0.994, 0.9953, 1].map(M.percent), ["0%", "<1%", "1%", "50%", "99%", ">99%", "100%"]);
 });
 

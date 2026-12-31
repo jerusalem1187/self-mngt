@@ -11,16 +11,23 @@ function revisionOrder(a, b) {
   return a.rev - b.rev || Date.parse(a.rec) - Date.parse(b.rec) || compare(a.id, b.id);
 }
 
-export function latestSnapshots(ix, type) {
+function newest(ix, type) {
   const latest = new Map();
   for (const r of ix.byId.values()) {
     if (r.type !== type || ix.voided.has(r.id) || validateRecord(r)) continue;
     const prior = latest.get(r.tid);
     if (!prior || revisionOrder(r, prior) > 0) latest.set(r.tid, r);
   }
-  // Filter after merging so a deletion also hides every previous version.
-  return [...latest.values()].filter((r) => !r.deleted);
+  return latest;
 }
+
+export function latestSnapshots(ix, type) {
+  // Filter after merging so a deletion also hides every previous version.
+  return [...newest(ix, type).values()].filter((r) => !r.deleted);
+}
+
+/** The version of one task or entry that counts now, a deletion included; null when there is none. */
+export function latestVersion(ix, type, tid) { return newest(ix, type).get(tid) || null; }
 
 export function todoList(ix) {
   return latestSnapshots(ix, "todo").sort((a, b) =>

@@ -73,7 +73,7 @@ async function newModule(b, { name, weekly, windows = [], mode = "any", fieldTyp
   if (goal) await b.setLabel("#editor", "怎样算完成", goal);
   await b.click("#editor button", "保存");
   await b.wait(`document.body.dataset.screen === "modules"`);
-  return b.eval(`[...document.querySelectorAll("#modules .modrow")].find((r) => r.querySelector("b").textContent.trim().endsWith(" " + ${JSON.stringify(name)}))?.dataset.mid`);
+  return b.eval(`[...document.querySelectorAll("#modules .modrow")].find((r) => r.querySelector("b").textContent === ${JSON.stringify(name)})?.dataset.mid`);
 }
 
 // ====================================================================== demo mode
@@ -84,15 +84,15 @@ async function demo() {
       await b.open("index.html?now=2026-11-26T16:30");
       const tabs = await b.eval(`[...document.querySelectorAll(".tabs button")].map(el => el.textContent.trim())`);
       check("今日", "only three navigation tabs", tabs.join() === "今日,待办,更多", tabs);
-      const rows = await b.eval(`[...document.querySelectorAll("#today .brief-row")].filter(el => el.getClientRects().length).map(el => el.dataset.mid)`);
-      check("今日", "three visible rows with no expanded groups", rows.sort().join() === "exercise,market,todo" && !(await b.text("#today .today-fold")), rows);
+      const tiles = await b.eval(`[...document.querySelectorAll("#today .bento > [data-mid]")].filter(el => el.getClientRects().length).map(el => el.dataset.mid)`);
+      check("今日", "tiles in the user's order with no expanded groups", tiles.join() === "market,exercise,todo,demo-reading,demo-bed,demo-piano" && !(await b.text("#today .today-fold")), tiles);
       await b.click('#today [data-act="open-exercise"]');
       check("今日", "exercise title opens only its recording controls", /今天目标 10 分钟/.test(await card(b, "exercise")) && !(await card(b, "market")));
       await b.click(".tabs button", "今日");
-      await b.click('#today .brief-row [data-act="form-market"]');
+      await b.click('#today .tile [data-act="form-market"]');
       check("今日", "review shortcut opens the market form", /市场状态/.test(await b.text("#form")));
       await b.click("#form button", "返回");
-      await b.click('#today .brief-row [data-act="quick-exercise"]');
+      await b.click('#today .tile [data-act="quick-exercise"]');
       await allTasks(b);
       await openAllFolds(b);
       const exercise = await card(b, "exercise");
@@ -377,6 +377,7 @@ async function live() {
     }
     return { status: 405, json: {} };
   });
+  const pill = () => b.text(".sync-pill");          // at the top of whichever screen is open
   try {
     await step("5 离线", async () => {
       // Keep the mocked repository's clock in the same month as its 2026 fixtures.
@@ -396,7 +397,7 @@ async function live() {
       await b.open("index.html");
       await b.wait(`document.documentElement.dataset.sw === "ready"`, 10000);
       await synced();
-      check("5 离线", "live mode reads the fake repository", (await b.text("#mode-chip")) === "已连接", await b.text("#mode-chip"));
+      check("5 离线", "live mode reads the fake repository", (await pill()) === "已连接", await pill());
       await b.open("index.html");                                 // second load: the service worker controls the page
       await synced();
       await b.offline(true);
@@ -415,14 +416,14 @@ async function live() {
       await b.type("#f-gap", "预期差：没想到");
       await b.click('#form [data-act="submit"]');
       await b.wait(`document.body.dataset.screen !== "form"`);
-      check("5 离线", "submitted offline: one record waiting", /等待同步 1 条/.test(await b.text("#sync-chip")), await b.text("#sync-chip"));
+      check("5 离线", "submitted offline: one record waiting", /等待同步 1 条/.test(await pill()), await pill());
       loseNextPut = true;
       await b.offline(false);
       await b.eval(`window.dispatchEvent(new Event("online"))`);
       await sleep(1500);
       const after1 = (files.get("data/v2/2026.jsonl") || "").split("\n").filter(Boolean).length;
-      check("5 离线", "first try wrote the file but the answer was lost: still queued", after1 === 2 && /等待同步 1 条/.test(await b.text("#sync-chip")), `${after1} ${await b.text("#sync-chip")}`);
-      await b.click("#sync-chip");
+      check("5 离线", "first try wrote the file but the answer was lost: still queued", after1 === 2 && /等待同步 1 条/.test(await pill()), `${after1} ${await pill()}`);
+      await b.click(".sync-pill");
       await b.wait(`document.getElementById("sync-chip").hidden`, 5000);
       const lines = files.get("data/v2/2026.jsonl").split("\n").filter(Boolean);
       check("5 离线", "retry: the file has the old record plus exactly one new one", lines.length === 2 && lines.filter((l) => l.includes("离线写的")).length === 1, lines.length);

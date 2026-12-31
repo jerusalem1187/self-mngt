@@ -1,11 +1,12 @@
-// Card recall, rules, the old board and settings. (Today, Calendar, Stats and Modules are in pages.js.)
+// Card recall, rules, the old board and settings. (全部安排, More, Calendar, Stats and Modules are in pages.js.)
 // Each function rebuilds one <section>. Recall and the board are drawn from the state file and the local
 // overlay; nothing here decides the light, the queue or the shield. The rules are drawn from ctx.rules,
 // which rules.js works out on the device from out/rules.json and the check ledger.
-// Not shown anywhere: run-length counters, combined figures, late counts, period-over-period
+// Not shown on these screens: run-length counters, combined figures, late counts, period-over-period
 // deltas, outcomes. Misses are neutral outlines.
-import { h, tpl, fill, parseDay, cnDate } from "./dom.js";
+import { h, tpl, fill, parseDay, cnDate, bar, sizeBars } from "./dom.js";
 import { latestDef, fmtHM } from "./core.js";
+import { pageHead } from "./parts.js";
 
 const KIND = { done: "达标", rest: "计划休息", miss: "没做", away: "请假（生病或出行）" };
 const KEPT = { y: "做到了", n: "没做到", na: "不适用" };
@@ -94,7 +95,7 @@ function pledgeCard(mod, ctx) {
     const plain = mod.unit === "次" && quick.length === 1 && quick[0] === 1;
     const buttons = plain
       ? h("button", { type: "button", class: "btn wide", data: { act: act("done-1") }, on: { click: log("done", 1) } }, "做了")
-      : h("div", { class: "chips" }, quick.map((n) => h("button", { type: "button", class: "btn", data: { act: act(`done-${n}`) },
+      : h("div", { class: "steps" }, quick.map((n) => h("button", { type: "button", class: "btn", data: { act: act(`done-${n}`) },
         on: { click: log("done", n) } }, h("b", { class: "num" }, String(n)), " ", h("small", {}, mod.unit))));
     body = [h("p", { class: "ask" }, mod.ask), buttons,
       local.skipped ? h("p", { class: "muted" }, `${now}已请假，想做仍然可以记。`) : null,
@@ -129,8 +130,8 @@ export function renderRecall(root, ctx) {
   const r = state.recall;
   const left = r.ready.filter((c) => !overlay.recall[c.id]);
   const answered = r.ready.filter((c) => overlay.recall[c.id]);
-  const kids = [h("header", { class: "screen-h" }, h("h1", {}, "卡片复习"),
-    h("p", { class: "muted" }, state.shield ? `准备好再复习，每天最多 ${r.cap} 张。` : "先在心里想一遍，再点开看答案。")) ];
+  const kids = [pageHead(ctx, { title: "卡片复习", back: ctx.back("recall"),
+    lead: state.shield ? `准备好再复习，每天最多 ${r.cap} 张。` : "先在心里想一遍，再点开看答案。" })];
 
   if (!r.cards) {
     kids.push(h("p", { class: "empty" }, "还没有卡片。把想长期记住的内容写成自测问题，放进 learn/cards/。"));
@@ -170,16 +171,22 @@ function trackedRule(rule, ctx) {
   const text = { y: `今天做到了，${by}。`, n: `今天没做到，${by}。`, na: `今天不适用（休息、请假或没有安排），${by}。` }[rule.answered];
   return text ? h("p", { class: "answered" }, text)
     : [h("p", { class: "muted" }, `还没达标。${by}，不用在这里答。`),
-      h("button", { type: "button", class: "btn wide", data: { act: `rule-${rule.id}-open` }, on: { click: () => ctx.actions.showToday(rule.tracked_by) } }, `去记${def.name}`)];
+      h("button", { type: "button", class: "btn wide", data: { act: `rule-${rule.id}-open` }, on: { click: () => ctx.actions.showToday(rule.tracked_by, true) } }, `去记${def.name}`)];
 }
 
 export function renderRules(root, ctx) {
   const { rules, overlay, mode, actions } = ctx;
   const tags = Object.entries(rules.tags);
-  const kids = [h("header", { class: "screen-h" }, h("h1", {}, "规则"),
-    h("p", { class: "muted" }, "只记有没有按定好的规则做，不看结果。"))];
+  const kids = [pageHead(ctx, { title: "规则", back: ctx.back("rules"), lead: "只记有没有按定好的规则做，不看结果。" })];
   if (!rules.due.length) {
     kids.push(h("p", { class: "empty" }, "还没有规则。在私有仓库的 config/rules.toml 里写下规则，再生成 out/rules.json，这里就会显示。"));
+  }
+  // The same count as on the home page: a rule that follows a module answers itself.
+  const asked = rules.due.filter((r) => !r.auto);
+  const answered = asked.filter((r) => r.answered).length;
+  const next = asked.find((r) => !r.answered);
+  if (asked.length) {
+    kids.push(h("div", { class: "progress" }, h("span", { class: "num" }, `今天 ${answered} / ${asked.length} 已记`), bar(answered, asked.length, "已记")));
   }
   for (const rule of rules.due) {
     const local = overlay.rules[rule.id];
@@ -196,8 +203,8 @@ export function renderRules(root, ctx) {
         h("input", { type: "radio", name: key, value: t, checked: t === "", data: { draft: `${key}-${t || "none"}` } }),
         h("span", {}, tag.label || t)))) : null;
     const buttons = h("div", { class: "answers" },
-      h("div", { class: rule.conditional ? "trio" : "duo" },
-        h("button", { type: "button", class: "btn big", data: { act: `rule-${rule.id}-y` }, on: { click: write("y") } }, "做到了"),
+      h("div", { class: "duo" },
+        h("button", { type: "button", class: `btn ${rule === next ? "primary" : "soft"} big`, data: { act: `rule-${rule.id}-y` }, on: { click: write("y") } }, "做到了"),
         rule.conditional ? h("button", { type: "button", class: "btn big", data: { act: `rule-${rule.id}-na` }, on: { click: write("na") } }, "不适用") : null),
       h("details", { class: "more", data: { keep: `broke-${rule.id}` } }, h("summary", {}, "没做到", tpl("i-chev")),
         tagPicker,
@@ -227,6 +234,7 @@ export function renderRules(root, ctx) {
     kids.push(h("details", { class: "more card pad", data: { keep: "rules-board" } }, h("summary", {}, "过去 28 天", tpl("i-chev")), rulesBody(rules, false)));
   }
   fill(root, h("div", { class: "col" }, kids));
+  sizeBars(root);
 }
 
 // ---------------------------------------------------------------- Board (read-only)
@@ -387,7 +395,7 @@ const BODY = {
   pledge: (mod, state, ctx) => pledgeBody(mod, ctx),
 };
 
-function rulesLine({ due, left }) {
+export function rulesLine({ due, left }) {
   return !due.length ? "还没有规则" : left ? `今天还有 ${left} 条没记` : "今天都记了";
 }
 
@@ -395,8 +403,7 @@ export function renderBoard(root, ctx) {
   const { state } = ctx;
   const s = state.shield;
   fill(root, h("div", { class: "col boardgrid" },
-    h("header", { class: "screen-h wide" }, h("h1", {}, "总览"),
-      h("p", { class: "muted" }, `数据截至 ${state.data_through}${s ? " · 减负模式，明细已收起" : ""}`)),
+    pageHead(ctx, { title: "总览", back: ctx.back("board"), lead: `数据截至 ${state.data_through}${s ? " · 减负模式，明细已收起" : ""}` }),
     state.sample ? h("p", { class: "sample wide" }, "SAMPLE DATA · 示例数据，不是真实记录") : null,
     state.scaffold.alert ? h("p", { class: "notice wide" }, tpl("i-shield"), h("span", {}, `后台状态提醒：${state.scaffold.alert}。`)) : null,
     modulesOf(state).filter((m) => BODY[m.kind]).map((m) =>
@@ -422,8 +429,7 @@ export function renderSettings(root, ctx) {
   const box = h("textarea", { class: "field area", rows: "5", id: "queue-box", "aria-label": "待同步记录的导入与导出内容", data: { draft: "queue-box" }, placeholder: "点「导出」会显示在这里；粘贴备份内容后点「导入」即可恢复。" });
 
   fill(root, h("div", { class: "col" },
-    h("header", { class: "screen-h" }, h("h1", {}, "设置"),
-      h("p", { class: "muted" }, mode === "demo" ? "当前是演示模式：还没填 Token，记录不会上传。" : "已填好 Token：记录会同步到你的私有仓库。")),
+    pageHead(ctx, { title: "设置", back: ctx.back("settings"), lead: mode === "demo" ? "当前是演示模式：还没填 Token，记录不会上传。" : "已填好 Token：记录会同步到你的私有仓库。" }),
 
     h("section", { class: "card pad" },
       h("label", { class: "form-row" }, h("span", {}, "终端配色"),

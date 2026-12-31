@@ -8,22 +8,28 @@ import { FIRST_YEAR, GitHub, Queue, SyncError, SRC, V2, fetchState, flush, local
 import * as ui from "./uistate.js";
 import * as C from "./core.js";
 import { Store, readRemote } from "./store2.js";
-import { todoList } from "./todos.js";
+import { latestVersion, todoList } from "./todos.js";
 import { renderTodos } from "./todo-ui.js";
-import { moneyList } from "./money.js";
+import { moneyList, signed } from "./money.js";
 import { renderMoney } from "./money-ui.js";
 import { RULES_PATH, parseRules, rulesModel, rulesOfState } from "./rules.js";
 import { calendarText, reminderEvents } from "./ics.js";
 import { confirmBox } from "./dialog.js";
+import { drawSyncPill } from "./parts.js";
+import { tell, toast } from "./toast.js";
 import { renderRecall, renderRules, renderBoard, renderSettings } from "./views.js";
-import { renderToday, renderCalendar, renderStats, renderModules, renderForm, renderEditor } from "./pages.js";
+import { renderToday, renderMore, renderCalendar, renderStats, renderModules, renderForm, renderEditor } from "./pages.js";
 
-export const APP_VERSION = "0.5.0";
+export const APP_VERSION = "0.6.0";
 
 const K = { settings: "lifesci.settings.v1", token: "lifesci.token.v1", state: "lifesci.state.v1", last: "lifesci.lastsync.v1", mottos: "lifesci.mottos.v1", rules: "lifesci.rules.v1" };
 const VIEW_KEY = "lifesci.view.v1";                 // sessionStorage: which form or date is open (never the token)
 const MOTTOS_PATH = "out/mottos.json";
 const SCREENS = ["today", "todos", "money", "more", "calendar", "stats", "modules", "settings", "recall", "rules", "board", "form", "editor"];
+const TABS = ["today", "todos", "more"];
+// What 返回 says. The form and the editor are no places to come back to: they close to where they were opened.
+const PLACE = { today: "今日", todos: "待办", more: "更多", money: "账本", calendar: "日历", stats: "统计", modules: "模块", settings: "设置",
+  recall: "卡片复习", rules: "规则", board: "总览" };
 const ERR = {
   auth: "Token 无效，或没有这个仓库的读写权限。",
   network: "暂时没网，记录已先存在本机。",
@@ -88,6 +94,8 @@ function setMode() {
   // Demo rows live under their own keys, so they can never be sent once a token is added.
   app.queue = app.mode === "live" ? new Queue(store) : new Queue(store, { key: "lifesci.demo.queue.v1", recentKey: "lifesci.demo.recent.v1" });
   app.v2 = new Store(store, app.mode, app.queue);
+  toast("");                      // its 撤销 would write a demo row into the repository, or the other way round
+  asked = false;
 }
 
 function cutoff() { return app.state ? app.state.cutoff_hour ?? 4 : 4; }
@@ -123,7 +131,7 @@ function context() {
   return {
     state: app.state, mode: app.mode, today: day, now: at, stale: app.state.today !== day,
     overlay: localOverlay(app.queue, day), settings: { ...app.settings, hasToken: Boolean(token()) },
-    status: app.status, actions, version: APP_VERSION, cacheVersion: app.cacheVersion,
+    status: app.status, actions, back: backFrom, version: APP_VERSION, cacheVersion: app.cacheVersion,
     mottos: app.mode === "live" ? app.mottos : null,
     ix: app.ix, store: app.v2, todos: todoList(app.ix), money: moneyList(app.ix), tone: document.documentElement.dataset.tone,
     rules: rulesModel(app.rules || rulesOfState(app.state), app.v2.checks(), { ix: app.ix, today: day }),
@@ -148,6 +156,7 @@ function render(force = []) {
     renderTodos($("todos"), ctx);
     // A background update must not close the keyboard of someone typing in the search box.
     if (force.includes("money") || document.activeElement !== $("money-text")) renderMoney($("money"), ctx);
+    renderMore($("more"), ctx);
     renderCalendar($("calendar"), ctx);
     renderStats($("stats"), ctx);
     renderModules($("modules"), ctx);
@@ -158,16 +167,13 @@ function render(force = []) {
     if (force.includes("form") || !holdsFocus("form")) renderForm($("form"), ctx);
     if (force.includes("editor") || !holdsFocus("editor")) renderEditor($("editor"), ctx);
   });
-  const chip = $("mode-chip");
-  chip.textContent = app.mode === "demo" ? "演示 · 不上传" : (app.status.online ? "已连接" : "离线");
-  chip.className = `chip ${app.mode === "demo" ? "yellow" : "plain"}`;
+  for (const el of document.querySelectorAll(".sync-pill")) drawSyncPill(el, ctx);
+  $("mode-chip").textContent = app.mode === "demo" ? "演示 · 不上传" : (app.status.online ? "已连接" : "离线");
   const sync = $("sync-chip");
   sync.hidden = app.status.pending === 0;
   sync.textContent = app.mode === "demo" ? `演示记录 ${app.status.pending} 条` : `等待同步 ${app.status.pending} 条`;
-  const screen = body.dataset.screen === "form" ? app.ui.back || "today" : body.dataset.screen;
-  const tab = screen === "todos" ? "todos" : ["today", "recall", "rules"].includes(screen) ? "today" : "more";
   for (const b of document.querySelectorAll(".tabs button")) {
-    if (b.dataset.go === tab) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+    if (b.dataset.go === app.ui.trail[0]) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   }
   viewportNote();
   schedule();
@@ -203,15 +209,38 @@ function viewportNote() {
   el.textContent = `当前窗口 ${w} × ${window.innerHeight} CSS 像素 · 布局：${layout}`;
 }
 
-function go(screen) {
+/**
+ * Show a screen. The way there is kept in app.ui.trail: 返回 leads back along it, and the tab it began at stays lit.
+ * `from` starts a new one, for links in the Today pane: on a wide window another screen stands beside that pane.
+ */
+function go(screen, from = "") {
   if (!SCREENS.includes(screen)) return;
-  if (!["form", "editor"].includes(screen)) app.ui.back = screen;
+  if (PLACE[screen]) {
+    const trail = from ? [from] : TABS.includes(screen) ? [] : app.ui.trail;
+    const at = trail.indexOf(screen);
+    app.ui.trail = [...(at < 0 ? trail : trail.slice(0, at)), screen];
+    if (screen !== "modules") app.ui.modSort = false;
+    if (screen !== "settings") app.status.message = "";
+  }
   keeper.go(screen);
   saveView();
   render();
 }
 
-function say(message) {
+/** Where 返回 leads from a screen, and what it says there. For 今日: from the page of a module, or from 全部安排. */
+function backFrom(screen) {
+  const { trail, home, before } = app.ui;
+  if (screen === "today") {
+    const up = before?.trail.at(-1);
+    return up ? { label: PLACE[up], go: () => { Object.assign(app.ui, before, { before: null }); go(up); } } : { label: PLACE.today, go: () => actions.showToday() };
+  }
+  const up = trail[trail.indexOf(screen) - 1] || "more";
+  const page = up === "today" && home ? (home === "all" ? "全部安排" : C.latestDef(app.ix, home)?.name) : "";
+  return { label: page || PLACE[up], go: () => go(up) };
+}
+
+/** The line under the buttons of 设置 › 私有仓库. Every other message is a toast. */
+function note(message) {
   app.status.message = message;
   render();
 }
@@ -324,22 +353,29 @@ async function refreshState() {
   }
 }
 
+let asked = false;                 // someone pressed 同步 and has not heard yet how it went
+
+/** Send what is waiting, then read everything again. After a `manual` one, the first sync to end says how it went. */
 async function syncNow(manual = false) {
+  asked ||= manual;
+  const answer = (text) => { if (asked) tell(text); asked = false; };
   if (app.mode === "demo") {
     app.status.lastResult = "演示模式，不会上传数据。";
     if (manual) render();
+    answer(app.status.lastResult);
     return;
   }
   if (!navigator.onLine) {
     app.status.lastResult = ERR.network;
     render();
+    answer(ERR.network);
     return;
   }
   let result = "";
   try {
     const queue = app.queue;
     const res = await flush(client(), queue);
-    if (!res.ran) return;
+    if (!res.ran) { if (manual) tell("正在同步，请稍等。"); return; }
     // A tap during a PUT queues another revision while flush is busy. Drain it
     // before refreshing the cache. Failed writes wait for the next sync.
     while (app.queue === queue && !res.failed && queue.all().length) {
@@ -362,6 +398,7 @@ async function syncNow(manual = false) {
   app.status.lastResult = result;
   store.setItem(K.last, app.status.lastSync);
   render();
+  answer(result);
 }
 
 // ---------------------------------------------------------------- V2 records
@@ -372,18 +409,62 @@ function newRecord(type, fields) {
   return record;
 }
 
-/** Queue one V2 record, or several that belong together (they survive anything from here on), then try to send them. */
-function put(records, message = "") {
+/**
+ * Queue one V2 record, or several that belong together (they survive anything from here on), then try to send them.
+ * `message` says what happened, and `undo` takes it back: it gets the first of the records.
+ */
+function put(records, message = "", undo = null) {
+  const rows = [].concat(records);
   try {
-    for (const r of [].concat(records)) app.queue.add(V2, r);
+    for (const r of rows) app.queue.add(V2, r);
   } catch (e) {
-    say(ERR.invalid);
+    render();
+    toast(ERR.invalid);
     return false;
   }
-  if (message) app.status.message = message;
   render();
+  if (message) toast(message, undo && (() => undo(rows[0])));
   syncNow();
   return true;
+}
+
+/** 撤销 for an entry or a day off. The demo drops its own row; any other gets one more row that voids it. */
+function takeBack(row, message = "已撤销。") {
+  if (app.mode === "live" || !app.queue.all().some((it) => it.row.id === row.id)) { put(newRecord("void", { target: row.id, date: row.date }), message); return; }
+  app.queue.remove([row.id]);
+  render();
+  toast(message);
+}
+
+// To-dos and ledger entries are kept as versions. What one says, without its identity and its times:
+const SAYS = {
+  todo: ({ title = "", note = "", due = "", time = "", done = "" }) => ({ title, note, due, time, done, deleted: false }),
+  money: ({ kind, amount, category, date, note = "" }) => ({ kind, amount, category, date, note, deleted: false }),
+};
+
+/** The rows that make `changes` the next version, or the first one without `item`. The version that counts comes first. */
+const VERSION = {
+  todo(item, changes) {
+    const { tid = uuid(), rev = 0 } = item || {};
+    return [newRecord("todo", { mid: "todo", tid, rev: rev + 1, date: today(), ...SAYS.todo(item || {}), ...changes })];
+  },
+  money(item, changes) {
+    const { tid = uuid(), rev = 0 } = item || {};
+    const snapshot = (over) => newRecord("money", { mid: "money", tid, rev: rev + 1, ...SAYS.money(item || {}),
+      ...(item ? { rec0: item.rec0 || item.rec } : {}), ...over });
+    const next = snapshot(changes);
+    // Each year has its own file. An entry moved to another year is marked as deleted in the old file and goes on
+    // in the other one as the later version: each file alone is right, and so are both together, whatever a
+    // second device did to the entry meanwhile.
+    return item && next.date.slice(0, 4) !== item.date.slice(0, 4) ? [{ ...next, rev: rev + 2 }, snapshot({ deleted: true })] : [next];
+  },
+};
+
+/** 撤销 for a to-do or a ledger entry: what it said before goes on as one more version, unless something newer is there. */
+function putBack(row, before) {
+  const last = latestVersion(app.ix, row.type, row.tid);
+  if (last?.id === row.id) put(VERSION[row.type](last, before ? SAYS[row.type](before) : { deleted: true }), "已撤销。");
+  else toast("之后又改过，没有撤销。");
 }
 
 /** Save a small text file through the browser's own download. Nothing leaves the device. */
@@ -429,17 +510,21 @@ const actions = {
     store.setItem("lifesci.tone", tone);
   },
 
-  showToday(view = "") {
+  /** 今日: its home page, everything (`all`) or one module. With `back`, 返回 leads to the screen the link is on. */
+  showToday(view = "", back = false) {
+    app.ui.before = back ? { trail: app.ui.trail, home: app.ui.home } : null;
     app.ui.home = view;
     go("today");
     $("today").scrollTop = 0;
   },
 
+  /** `item` is the version being changed, or null for a new one. False when it changed meanwhile or could not be stored. */
   saveTodo(item, changes) {
     if (item && !todoList(app.ix).some((t) => t.id === item.id)) return false;
-    const { tid = uuid(), rev = 0, title = "", note = "", due = "", time = "", done = "" } = item || {};
-    return put(newRecord("todo", { mid: "todo", tid, rev: rev + 1, date: today(),
-      title, note, due, time, done, deleted: false, ...changes }));
+    const rows = VERSION.todo(item, changes);
+    const { title, done, deleted } = rows[0];
+    const what = !item ? "已加入待办" : deleted ? "已删除" : done && !item.done ? "已完成" : item.done && !done ? "已重新打开" : "已修改";
+    return put(rows, `${what}：${title}`, (row) => putBack(row, item));
   },
 
   /** Append one legacy ledger row (card recall, rules): queue it first, then try to send. */
@@ -448,7 +533,7 @@ const actions = {
     try {
       app.queue.add(ledger, row);
     } catch (e) {
-      say(ERR.invalid);
+      toast(ERR.invalid);
       return;
     }
     for (const prefix of forget.flat()) keeper.forget(prefix);
@@ -456,20 +541,13 @@ const actions = {
     syncNow();
   },
 
-  /** `item` is the entry being changed, or null for a new one. False when it changed meanwhile or could not be stored. */
-  saveMoney(item, changes) {
+  /** Like saveTodo, for a ledger entry. `quiet`: the entry dialog stays open and says itself what it stored. */
+  saveMoney(item, changes, quiet = false) {
     if (item && !moneyList(app.ix).some((r) => r.id === item.id)) return false;
-    const { tid = uuid(), rev = 0, kind, amount, category, date, note = "" } = item || {};
-    const snapshot = (over) => newRecord("money", { mid: "money", tid, rev: rev + 1, kind, amount, category, date, note, deleted: false,
-      ...(item ? { rec0: item.rec0 || item.rec } : {}), ...over });
-    const next = snapshot(changes);
-    // Each year has its own file. An entry moved to another year is marked as deleted in the old file and goes on
-    // in the other one as the later version: each file alone is right, and so are both together, whatever a
-    // second device did to the entry meanwhile.
-    if (item && next.date.slice(0, 4) !== date.slice(0, 4)) {
-      return put([{ ...next, rev: rev + 2 }, snapshot({ deleted: true })]);
-    }
-    return put(next);
+    const rows = VERSION.money(item, changes);
+    const [next] = rows;
+    const what = !item ? "已记下" : next.deleted ? "已删除" : "已修改";
+    return put(rows, quiet ? "" : `${what}：${next.category} ${signed(next)}`, (row) => putBack(row, item));
   },
 
   /** Only rows that have not been sent can be taken back; the ledgers are append-only. */
@@ -479,7 +557,7 @@ const actions = {
     if (!late() && !await ask()) return;
     // The upload may have started, or finished, while the question was open.
     if (late()) await confirmBox({ title: "现在撤不了", body: `${what}。它正在上传，或者已经写进仓库。`, ok: "知道了", cancel: "" });
-    else app.queue.remove([id]);
+    else { app.queue.remove([id]); toast("已撤销。"); }
     render();
   },
 
@@ -492,35 +570,43 @@ const actions = {
     const kept = app.mode === "demo" ? "这是演示记录，只在本机。" : "进度和统计会重新计算；原来那一行仍留在私有仓库里，只标成已撤销。";
     if (!await confirmBox(step ? { title: "撤销这次修改？", body: `${what}。会回到修改前的那一版。`, ok: "撤销" }
       : { title: "删除这条记录？", body: `${what}。${kept}`, ok: "删除" })) return;
-    if (app.mode === "demo" && app.queue.all().some((it) => it.row.id === id)) { app.queue.remove([id]); render(); return; }
+    const said = step ? "已撤销。" : "已删除。";
+    if (app.mode === "demo" && app.queue.all().some((it) => it.row.id === id)) { takeBack({ id }, said); return; }
     const ids = new Set([id]);
     for (let r = before; !step && r && !ids.has(r.id); r = app.ix.byId.get(r.replaces)) ids.add(r.id);
-    put([...ids].map((one) => newRecord("void", { target: one, date: (target && target.date) || today() })), "已撤销。");
+    put([...ids].map((one) => newRecord("void", { target: one, date: (target && target.date) || today() })), said);
   },
 
   addExercise(date, minutes, win) {
-    const opt = app.v2.draft(`ex-opts|${date}`) || {};
+    const key = `ex-opts|${date}`;
+    const draft = app.v2.draft(key);
+    const opt = draft || {};
     const values = { minutes };
     if (opt.item) values.item = opt.item;
     if (opt.intensity) values.intensity = opt.intensity;
     if (opt.note && opt.note.trim()) values.note = opt.note.trim();
     const record = newRecord("entry", { mid: "exercise", date, at: C.isoLocal(now()), values });
     if (Number.isInteger(win)) record.win = win;
-    if (put(record)) app.v2.dropDraft(`ex-opts|${date}`);
+    const undo = (row) => { if (draft && !app.v2.draft(key)) app.v2.saveDraft(key, draft); takeBack(row); };
+    if (put(record, `已记下：${C.latestDef(app.ix, "exercise").name} ${minutes} 分钟`, undo)) app.v2.dropDraft(key);
     render();
   },
 
-  addEntry(mid, date, values, { win } = {}) {
+  addEntry(mid, date, values, { win, text }) {
     const rec = newRecord("entry", { mid, date, at: C.isoLocal(now()), values });
     if (Number.isInteger(win)) rec.win = win;
-    put(rec);
+    put(rec, `已记下：${text}`, takeBack);
   },
 
   addException(mid, date, kind, extra = {}) {
     const rec = newRecord("exception", { mid, date, kind });
     if (extra.value) rec.value = extra.value;
     if (extra.to) rec.to = extra.to;
-    put(rec, `已记下：${C.EXC[kind] || kind}。`);
+    const said = `已记下：${C.EXC[kind] || kind}`;
+    // Tapped again it is still one day off, whether or not the first row was sent: 撤销 has to take all of it back.
+    const last = app.ix.exceptions.filter((e) => e.mid === mid && e.date === date && (e.kind === "target") === (kind === "target")).at(-1);
+    if (last && ["kind", "value", "to"].every((k) => (last[k] || "") === (rec[k] || ""))) { toast(said, () => takeBack(last)); return; }
+    put(rec, said, takeBack);
   },
 
   saveSummary(date, text) {
@@ -553,17 +639,18 @@ const actions = {
     $("form").scrollTop = 0;
   },
 
-  closeForm(message) {
+  closeForm(message = "") {
     app.ui.form = null;
-    app.status.message = message || "";
-    go(app.ui.back && app.ui.back !== "form" ? app.ui.back : "today");
+    go(app.ui.trail.at(-1));
+    if (message) toast(message);
   },
 
   submitForm(def, f, work) {
+    const key = `form|${f.mid}|${f.date}|${f.editId || ""}`;
     const missing = C.missingFields(def, work.values, work.level);
     if (missing.length) {
       app.ui.formMsg = `还没填：${missing.join("、")}。草稿已存在本机。`;
-      app.v2.saveDraft(`form|${f.mid}|${f.date}|${f.editId || ""}`, work);
+      app.v2.saveDraft(key, work);
       render(["form"]);
       return;
     }
@@ -583,9 +670,15 @@ const actions = {
       rec.rec0 = old.rec0 || old.rec;
       rec.graceMin = old.graceMin ?? C.GRACE_MIN;
     }
-    if (!put(rec)) return;
-    app.v2.dropDraft(`form|${f.mid}|${f.date}|${f.editId || ""}`);
-    actions.closeForm(old ? "已修改，原始填写时间保留。" : "已提交。");
+    // What was typed goes back into the draft: 撤销 must not cost anyone a page of text, neither this one nor a newer one.
+    const undo = (row) => {
+      if (app.v2.draft(key)) { toast("这里又有了新草稿，没有撤销。"); return; }
+      app.v2.saveDraft(key, work);
+      takeBack(row, "已撤销，内容放回草稿。");
+    };
+    if (!put(rec, old ? "已修改，原始填写时间保留。" : "已提交。", undo)) return;
+    app.v2.dropDraft(key);
+    actions.closeForm();
   },
 
   openEditor(mid) {
@@ -597,10 +690,10 @@ const actions = {
     $("editor").scrollTop = 0;
   },
 
-  closeEditor(message) {
+  closeEditor(message = "") {
     app.ui.editor = null;
-    app.status.message = message || "";
     go("modules");
+    if (message) toast(message);
   },
 
   saveModule(mid, work, draftKey) {
@@ -649,15 +742,15 @@ const actions = {
 
   exportReminders() {
     const events = reminderEvents(app.ix, now());
-    if (!events.length) { say("还没有哪个模块设了提醒时间。"); return; }
+    if (!events.length) { toast("还没有哪个模块设了提醒时间。"); return; }
     download("reminders.ics", "text/calendar;charset=utf-8", calendarText(events, { now: new Date(), url: new URL("./", window.location.href).href }));
-    say(`已生成 reminders.ics，里面有 ${events.length} 条重复提醒。点开它，导入手机日历。`);
+    toast(`已生成 reminders.ics，里面有 ${events.length} 条重复提醒。点开它，导入手机日历。`);
   },
 
   async askNotify() {
-    if (!("Notification" in window)) { say("这个浏览器不支持通知。"); return; }
+    if (!("Notification" in window)) { toast("这个浏览器不支持通知。"); return; }
     const res = await Notification.requestPermission();
-    say(res === "granted" ? "已允许：应用开着（或在后台）时，到提醒时间会弹通知。" : "没有允许通知，提醒只显示在「今天」页。");
+    toast(res === "granted" ? "已允许：应用开着（或在后台）时，到提醒时间会弹通知。" : "没有允许通知，提醒只显示在「今日」页。");
   },
 
   saveSettings(form) {
@@ -666,10 +759,9 @@ const actions = {
     if (form.token) store.setItem(K.token, form.token);
     for (const k of ["set-owner", "set-repo", "set-branch", "set-state"]) keeper.forget(k);
     setMode();
-    app.status.message = app.mode === "live" ? "已保存。正在读取状态…" : "已保存。还没填齐所有者、仓库名和 Token，当前仍是演示模式。";
-    render();
+    note(app.mode === "live" ? "已保存。正在读取状态…" : "已保存。还没填齐所有者、仓库名和 Token，当前仍是演示模式。");
     if (app.mode === "live") {
-      refreshState().then(() => say("已保存，状态已读取。"), (e) => say(ERR[e instanceof SyncError ? e.kind : "http"] || ERR.http)).then(() => syncNow());
+      refreshState().then(() => note("已保存，状态已读取。"), (e) => note(ERR[e instanceof SyncError ? e.kind : "http"] || ERR.http)).then(() => syncNow());
     } else {
       refreshState().then(render, render);
     }
@@ -677,15 +769,15 @@ const actions = {
 
   async testConnection(form) {
     const tok = form.token || token();
-    if (!form.owner || !form.repo || !tok) { say(ERR.config); return; }
-    say("正在测试…");
+    if (!form.owner || !form.repo || !tok) { note(ERR.config); return; }
+    note("正在测试…");
     try {
       const res = await client({ ...form, token: tok }).testConnection();
-      if (!res.ok) say({ auth: ERR.auth, forbidden: ERR.auth, notfound: ERR.notfound }[res.reason] || ERR.http);
-      else if (!res.canPush) say("能读到仓库，但这个 Token 没有写权限，需要开启 Contents 读写。");
-      else say(res.private ? "连接正常：私有仓库，可读可写。" : "连接正常，可读可写。注意：这个仓库是公开的，个人记录不建议放在公开仓库。");
+      if (!res.ok) note({ auth: ERR.auth, forbidden: ERR.auth, notfound: ERR.notfound }[res.reason] || ERR.http);
+      else if (!res.canPush) note("能读到仓库，但这个 Token 没有写权限，需要开启 Contents 读写。");
+      else note(res.private ? "连接正常：私有仓库，可读可写。" : "连接正常，可读可写。注意：这个仓库是公开的，个人记录不建议放在公开仓库。");
     } catch (e) {
-      say(ERR[e instanceof SyncError ? e.kind : "http"] || ERR.http);
+      note(ERR[e instanceof SyncError ? e.kind : "http"] || ERR.http);
     }
   },
 
@@ -709,24 +801,26 @@ const actions = {
       : { title: `清空 ${n} 条待同步记录？`, body: "它们还没写进私有仓库，清空后找不回来。想留着，先用下面的「导出」备份。", ok: "清空" })) return;
     app.queue.clear();
     const busy = app.queue.all().length;
-    say(demo ? "演示记录已清空。" : busy ? `待同步记录已清空，正在上传的 ${busy} 条没有动。` : "待同步记录已清空。");
+    render();
+    toast(demo ? "演示记录已清空。" : busy ? `待同步记录已清空，正在上传的 ${busy} 条没有动。` : "待同步记录已清空。");
   },
 
   exportQueue(box) {
     box.value = app.queue.exportJson();
     box.dispatchEvent(new Event("input", { bubbles: true }));
     box.select();
-    say(`已导出 ${app.queue.all().length} 条到上面的文本框，可以复制保存。`);
+    toast(`已导出 ${app.queue.all().length} 条到上面的文本框，可以复制保存。`);
   },
 
   importQueue(box) {
     try {
       const res = app.queue.importJson(box.value);
       keeper.forget("queue-box");
-      say(`导入 ${res.added} 条，跳过 ${res.skipped} 条。`);
+      render();
+      toast(`导入 ${res.added} 条，跳过 ${res.skipped} 条。`);
       syncNow();
     } catch (e) {
-      say("格式不对，没有导入。");
+      toast("格式不对，没有导入。");
     }
   },
 };
@@ -734,7 +828,7 @@ const actions = {
 // ---------------------------------------------------------------- boot
 
 function wire() {
-  for (const b of document.querySelectorAll(".tabs button, #more button[data-go]")) {
+  for (const b of document.querySelectorAll(".tabs button")) {
     b.addEventListener("click", () => b.dataset.go === "today" ? actions.showToday() : go(b.dataset.go));
   }
   $("sync-chip").addEventListener("click", () => (app.mode === "demo" ? go("settings") : syncNow(true)));
@@ -761,6 +855,10 @@ async function registerWorker() {
 }
 
 async function boot() {
+  if (SCREENS.includes(keeper.state.screen)) body.dataset.screen = keeper.state.screen;
+  // Known before the first event: it may draw the screens while the rest is still being read.
+  const { screen } = body.dataset;
+  app.ui.trail ||= !PLACE[screen] ? ["today"] : TABS.includes(screen) ? [screen] : ["more", screen];      // a session of an older version has none
   setMode();
   wire();
   if (app.mode === "live") {
@@ -782,7 +880,6 @@ async function boot() {
     }
     if (app.mode === "demo") console.error("示范数据没读到：", e);
   }
-  if (keeper.state.screen && SCREENS.includes(keeper.state.screen)) body.dataset.screen = keeper.state.screen;
   render();
   keeper.restore();
   document.documentElement.dataset.ready = "1";

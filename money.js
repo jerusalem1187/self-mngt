@@ -33,6 +33,9 @@ export function yuan(c) {
   return `${c < 0 ? "−" : ""}${String(Math.floor(a / 100)).replace(/\B(?=(\d{3})+$)/g, ",")}.${String(a % 100).padStart(2, "0")}`;
 }
 
+/** An entry's amount with its sign: "−35.50". */
+export const signed = (r) => `${r.kind === "in" ? "＋" : "−"}${yuan(cents(r.amount))}`;
+
 /** Every entry as it stands now: latest day first, and within a day the one typed in last. */
 export function moneyList(ix) {
   const typed = (r) => instant(r.rec0 || r.rec);
