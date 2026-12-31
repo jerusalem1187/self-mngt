@@ -47,7 +47,7 @@ body[data-screen=board] #board,body[data-screen=form] #form,body[data-screen=edi
 .head-t{flex:1;min-width:0}
 .head-n{color:var(--ink2);font-size:.8125rem;line-height:1.4}
 .head h1{font-size:1.75rem;font-weight:700;line-height:1.25}
-.back{display:inline-flex;align-items:center;gap:2px;min-height:44px;padding:0 6px;border:0;background:none;color:var(--accent-ink);font-size:.9375rem}
+.back{display:inline-flex;align-items:center;gap:2px;min-width:44px;min-height:44px;padding:0 6px;border:0;background:none;color:var(--accent-ink);font-size:.9375rem}
 .back .ic{width:18px;height:18px}
 .head .back{margin:-6px 0 -8px -6px}
 .lead{margin-top:-6px}
@@ -417,7 +417,7 @@ button.tile{align-items:stretch;justify-content:flex-start;width:100%}
 .sheet.ask .pad{padding-top:18px}
 .sheet h2{font-size:1.125rem;font-weight:650;line-height:1.35}
 .sheet-h{display:flex;align-items:center;justify-content:space-between;gap:var(--s3)}
-.sheet-h .back{margin-right:-6px}
+.sheet-h .back{justify-content:flex-end;margin-right:-6px}
 .sheet-end{display:grid;gap:var(--s2)}
 .quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s2)}
 .quick button{display:grid;justify-items:center;align-content:center;gap:7px;min-height:76px;padding:8px 2px;border:0;border-radius:var(--r-card);background:var(--sunken);font-size:.75rem}

@@ -66,7 +66,8 @@ const routes = { today: [tab("today")], toast: [tab("today"), '#today [data-act=
   editor: [...more("modules"), '#modules [data-act="edit-demo-reading"]'], form: [tab("today"), '#today [data-act="form-market"]'],
   quick: [tab("today"), '#today [data-act="quick"]'], "new-todo": [tab("todos"), '#todos [data-act="new-todo"]'], "new-money": [...more("money"), '#money [data-act="new-money"]'] };
 // Runs in the page: what sticks out of its pane, text that runs out of its button or card, what is too small for
-// a finger, and text too faint for its background.
+// a finger, and text too faint for its background. The CI runner has no Chinese font and draws a narrow box for each
+// character, so the size of a button must not depend on its text.
 const problems = (steps) => {
   for (const d of document.querySelectorAll("dialog[open]")) d.close();
   for (const sel of steps) document.querySelector(sel).click();
