@@ -1,11 +1,14 @@
-// V2 screens: Today, Calendar (daily journal), Stats, Modules, the entry form and the module editor.
+// V2 screens: Today, More, Calendar (daily journal), Stats, Modules, the entry form and the module editor.
 // Everything shown is computed on the device by core.js from the merged records; text the user
 // typed only ever goes into text nodes (dom.js), never into markup.
 import { h, tpl, fill, cnDate, parseDay, bar, sizeBars } from "./dom.js";
+import { box, dot, modHead, modSign, pageHead, seg } from "./parts.js";
+import { currentWindow, fmtNum, homePage, openQuestions, quickField, quickRecord, reviewButton } from "./home.js";
 import { mottoBlock } from "./motto.js";
-import { pledgeStrip } from "./views.js";
-import { briefTodo, newTodoButton, todoCard, todoJournal, todoStats } from "./todo-ui.js";
-import { editMoney, moneyCard, moneyJournal, moneyStats } from "./money-ui.js";
+import { pledgeStrip, rulesLine } from "./views.js";
+import { todoCard, todoJournal, todoStats } from "./todo-ui.js";
+import { moneyCard, moneyJournal, moneyStats } from "./money-ui.js";
+import { filterMoney, summarize as totals, yuan } from "./money.js";
 import * as C from "./core.js";
 
 const WEEK = ["一", "二", "三", "四", "五", "六", "日"];
@@ -29,7 +32,6 @@ function progText(p, unit = "") {
   if (p.target <= 1 && !u) return p.met ? "已完成" : "未完成";
   return `${fmtNum(p.value)} / ${fmtNum(p.target)} ${u}`.trim();
 }
-function fmtNum(n) { return Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10); }
 
 function scheduleText(def) {
   const s = def.schedule || {};
@@ -71,20 +73,14 @@ function goalText(def, target = null) {
 
 function linkTask(task, ctx) {
   const { state, overlay, rules, actions } = ctx;
+  const link = (left, text, label, screen) => ({ section: left ? "now" : "done", node: h("section", { class: "card pad task", data: { mid: task.mid } },
+    modHead(task.def), h("p", { class: "muted" }, text),
+    left ? h("button", { type: "button", class: "btn soft wide", on: { click: () => actions.go(screen, "today") } }, label) : null) });
   if (task.def.template === "recall") {
     const left = state.recall.ready.filter((c) => !overlay.recall[c.id]).length;
-    return { section: left ? "now" : "done", node: h("section", { class: "card pad task", data: { mid: task.mid } },
-      h("div", { class: "task-h" }, h("h3", {}, `${task.def.icon || ""} ${task.def.name}`), left ? null : lab("ontime", "")),
-      h("p", { class: "muted" }, left ? `今天还有 ${left} 张卡` : "今天没有要复习的卡了"),
-      left ? h("button", { type: "button", class: "btn wide", on: { click: () => actions.go("recall") } }, "去复习") : null) };
+    return link(left, left ? `今天还有 ${left} 张卡` : "今天没有要复习的卡了", "去复习", "recall");
   }
-  if (task.def.template === "rules") {
-    const { left } = rules;
-    return { section: left ? "now" : "done", node: h("section", { class: "card pad task", data: { mid: task.mid } },
-      h("div", { class: "task-h" }, h("h3", {}, `${task.def.icon || ""} ${task.def.name}`)),
-      h("p", { class: "muted" }, left ? `还有 ${left} 条没记` : rules.due.length ? "今天的规则都记了" : "还没有规则"),
-      left ? h("button", { type: "button", class: "btn wide", on: { click: () => actions.go("rules") } }, "去记规则") : null) };
-  }
+  if (task.def.template === "rules") return link(rules.left, rulesLine(rules), "去记规则", "rules");
   return null;
 }
 
@@ -134,10 +130,6 @@ function summarize(def, v, level) {
   return out.join(" · ") || "（空）";
 }
 
-function currentWindow(task) {
-  return task.windows.find((w) => w.state === "now" && !(task.ev.each && w.progress.met));
-}
-
 function exerciseBody(task, ctx) {
   const { actions, store } = ctx;
   const { date, ev } = task;
@@ -154,7 +146,7 @@ function exerciseBody(task, ctx) {
   return [
     h("p", { class: "task-why" }, `今天目标 ${ev.floor.need} 分钟。${ev.floor.reason}`),
     ev.status === "exempt" ? h("p", { class: "muted" }, ev.autoRest ? "近 7 天中高强度够了，今天算计划休息。" : `今天${C.EXC[(ev.exception || {}).kind] || "请假"}，不算漏。`) : null,
-    h("div", { class: "chips" }, [5, 10, 20, 30, 60].map((m) => h("button", { type: "button", class: "btn", data: { act: `ex-${m}` }, on: { click: () => add(m) } },
+    h("div", { class: "steps" }, [5, 10, 20, 30, 60].map((m) => h("button", { type: "button", class: "btn", data: { act: `ex-${m}` }, on: { click: () => add(m) } },
       h("b", { class: "num" }, String(m)), " ", h("small", {}, "分钟")))),
     h("div", { class: "row" }, custom, h("button", { type: "button", class: "btn soft", data: { act: "ex-custom" }, on: { click: () => {
       const n = Number.parseInt(custom.value, 10);
@@ -192,57 +184,40 @@ function comebackLine(task) {
 
 function customBody(task, ctx) {
   const { actions, store } = ctx;
-  const { def, date, ev, windows } = task;
-  const g = def.goal || {};
-  const f = (def.fields || []).find((x) => x.key === g.field);
-  const current = currentWindow(task);
-  const win = current && !current.allDay ? current.idx : (ev.each ? ((windows || []).find((w) => !w.progress.met) || {}).idx : undefined);
-  const quick = [];
-  const requiredOthers = (def.fields || []).filter((x) => x.required && (!f || x.key !== f.key));
-  if (!requiredOthers.length && f && g.kind !== "subtasks") {
-    if (f.type === "duration") for (const m of [5, 10, 20, 30]) quick.push(h("button", { type: "button", class: "btn", data: { act: `q-${def.mid}-${m}` }, on: { click: () => actions.addEntry(def.mid, date, { [f.key]: m }, { win }) } }, h("b", { class: "num" }, String(m)), " ", h("small", {}, "分钟")));
-    else if (f.type === "count") quick.push(h("button", { type: "button", class: "btn", on: { click: () => actions.addEntry(def.mid, date, { [f.key]: 1 }, { win }) } }, "+1 次"));
-    else if (f.type === "check") quick.push(h("button", { type: "button", class: "btn primary", data: { act: `q-${def.mid}-check` }, on: { click: () => actions.addEntry(def.mid, date, { [f.key]: true }, { win }) } }, `完成：${f.label}`));
-  } else if (!requiredOthers.length && !f && (def.fields || []).every((x) => !x.required) && g.kind === "once") {
-    quick.push(h("button", { type: "button", class: "btn primary", on: { click: () => actions.addEntry(def.mid, date, {}, { win }) } }, "完成"));
-  }
+  const { def, date, ev } = task;
+  const { field, type } = quickField(def) || {};
+  const tap = (act, amount, cls, ...label) => h("button", { type: "button", class: `btn ${cls}`, data: { act }, on: { click: () => quickRecord(task, ctx, amount) } }, label);
+  const quick = type === "minutes" ? h("div", { class: "steps" }, [5, 10, 20, 30].map((m) => tap(`q-${def.mid}-${m}`, m, "", h("b", { class: "num" }, String(m)), " ", h("small", {}, "分钟"))))
+    : type === "count" ? tap(`q-${def.mid}-1`, 1, "soft wide", `+1 ${C.goalUnit(def)}`)
+      : type ? tap(`q-${def.mid}-check`, true, "soft wide", field ? `完成：${field.label}` : "完成") : null;
+  const now = currentWindow(task);
+  const win = now && !now.allDay ? now.idx : ev.each ? (task.windows || []).find((w) => !w.progress.met)?.idx : undefined;
   const hasDraft = Boolean(store.draft(`form|${def.mid}|${date}|`));
   return [
     comebackLine(task),
-    quick.length ? h("div", { class: "chips" }, quick) : null,
+    quick,
     h("button", { type: "button", class: "btn wide", data: { act: `form-${def.mid}` }, on: { click: () => actions.openForm(def.mid, date, { win }) } }, hasDraft ? "继续填写（有草稿）" : "填写"),
     ev.entries.length ? h("ul", { class: "entries" }, ev.entries.map((e) => entryLine(ctx, def, date, e, ctx, true))) : null,
   ];
 }
 
-function reviewButton(task, ctx, brief = false) {
-  const { def, date, ev } = task;
-  const win = ev.each ? currentWindow(task)?.idx : undefined;
-  const editId = Number.isInteger(win) ? ev.marked.filter(({ c }) => c.win === win).at(-1)?.e.id : ev.entries.at(-1)?.id;
-  const draft = ctx.store.draft(`form|${def.mid}|${date}|`);
-  const label = editId ? (brief ? "修改复盘" : "修改今天的复盘")
-    : draft ? (brief ? "继续写" : "继续写复盘（有草稿）") : "写复盘";
-  return h("button", { type: "button", class: brief ? "brief-action" : `btn ${editId ? "" : "primary"} wide`,
-    data: { act: `form-${def.mid}` }, on: { click: () => ctx.actions.openForm(def.mid, date, { editId, win }) } }, label);
-}
-
 function marketBody(task, ctx) {
   const { def, date, ev } = task;
-  const q = C.questionsFor(ctx.ix, date, def.mid);
+  const asked = openQuestions(task, ctx).length;
   return [
     comebackLine(task),
-    q.due.length ? h("p", { class: "task-why" }, `上个交易日留下 ${q.due.length} 个待验证问题，写复盘时先核对。`) : null,
+    asked ? h("p", { class: "task-why" }, `上个交易日留下 ${asked} 个待验证问题，写复盘时先核对。`) : null,
     reviewButton(task, ctx),
     ev.entries.length ? h("ul", { class: "entries" }, ev.entries.map((e) => entryLine(ctx, def, date, e, ctx, true))) : null,
   ];
 }
 
-function taskCard(task, ctx) {
+/** `alone`: the page already carries the module's name. */
+function taskCard(task, ctx, alone = false) {
   const { def, ev } = task;
-  const head = h("div", { class: "task-h" },
-    h("h3", {}, `${def.icon || ""} ${def.name}`),
-    ev.label ? lab(ev.label) : ev.status === "exempt" ? lab("exempt") : task.weekDone ? h("span", { class: "lab lab-ontime" }, "本周已够") : null,
-    task.remindDue ? h("span", { class: "lab lab-remind" }, "提醒") : null);
+  const labels = [ev.label ? lab(ev.label) : ev.status === "exempt" ? lab("exempt") : task.weekDone ? h("span", { class: "lab lab-ontime" }, "本周已够") : null,
+    task.remindDue ? h("span", { class: "lab lab-remind" }, "提醒") : null].filter(Boolean);
+  const head = !alone ? modHead(def, labels) : labels.length ? h("div", { class: "task-h" }, labels) : null;
   const p = ev.progress;
   const prog = def.template === "market" ? null : h("p", { class: "task-p" },
     h("span", { class: "num" }, progText(p)), p && p.target > 1 ? bar(p.value, p.target) : null,
@@ -256,78 +231,14 @@ function taskCard(task, ctx) {
     head, windowLine(task), task.section === "off" ? null : prog, body);
 }
 
-function briefTask(task, ctx) {
-  const { mid, def, section, ev, date } = task;
-  const open = () => ctx.actions.showToday(mid);
-  const icon = { exercise: "i-floor", market: "i-market" }[def.template] || "i-rules";
-  const current = ev.each ? currentWindow(task) : null;
-  const progress = current?.progress || ev.progress;
-  const name = h("button", { type: "button", class: "brief-name", data: { act: "open-" + mid }, on: { click: open } },
-    tpl(icon), h("span", {}, def.name),
-    mid === "exercise" && section === "now" && progress.value > 0
-      ? h("small", {}, `已记 ${progress.value} 分钟`) : null);
-  let action;
-  if (section === "now" && mid === "exercise") {
-    const minutes = Math.min(10, progress.target - progress.value);
-    action = h("button", { type: "button", class: "brief-action", data: { act: "quick-exercise" },
-      on: { click: () => ctx.actions.addExercise(date, minutes, current?.idx) } }, `＋${minutes} 分钟`);
-  } else if (section === "now" && mid === "market") {
-    action = reviewButton(task, ctx, true);
-  } else {
-    let text = "去记录";
-    if (section === "later") {
-      const starts = task.windows.filter((w) => w.state === "later" && !(ev.each && w.progress.met)).map((w) => w.s);
-      text = C.fmtHM(Math.min(...starts)) + " 开始";
-    } else if (section === "past") text = "已过时段";
-    else if (section === "done") text = ev.status === "exempt" ? "已豁免" : mid === "exercise" ? "已达标" : "已完成";
-    action = h("button", { type: "button", class: section === "now" ? "brief-action" : "brief-state", on: { click: open } }, text);
-  }
-  return h("li", { class: "brief-row", data: { mid, section } }, name, action);
-}
-
-/** 不连续漏两次: what was missed last time, with the smallest dose that counts today. One tap opens it. */
-function comebackNotice(tasks, ctx) {
-  const list = tasks.map((t) => ({ t, back: C.comeback(t) })).filter((x) => x.back);
-  if (!list.length) return null;
-  const { actions } = ctx;
-  return h("section", { class: "comeback", "aria-label": "接上" },
-    h("p", {}, `${list.some((x) => x.back.yesterday) ? "昨天" : "上次"}空了，今天做最低档就算接上`),
-    list.slice(0, 3).map(({ t, back }) => h("button", { type: "button", class: "comeback-go", data: { act: `back-${t.mid}` }, on: { click: () => actions.showToday(t.mid) } },
-      h("span", {}, t.def.name), h("b", {}, back.text))),
-    list.length > 3 ? h("p", { class: "muted small" }, `还有 ${list.length - 3} 个，在「全部安排」里。`) : null);
-}
-
-function briefHome(tasks, ctx) {
-  const { actions, today, rules } = ctx;
-  const active = (mid) => tasks.some((t) => t.mid === mid && t.def.status === "active");
-  const todo = active("todo") ? briefTodo(ctx) : null;
-  // Reserve one row for a single to-do. Fill the rest in the user's module order.
-  const rows = tasks.filter((t) => t.section !== "link" && t.section !== "off")
-    .slice(0, todo ? 2 : 3).map((t) => briefTask(t, ctx));
-  if (todo) rows.push(todo.row);
-  return h("div", { class: "brief" },
-    h("header", { class: "brief-head" }, h("time", { datetime: today }, cnDate(today)), todo && newTodoButton(ctx)),
-    h("h1", {}, "今天"),
-    comebackNotice(tasks, ctx),
-    rows.length ? h("ul", { class: "brief-list" }, rows) : h("p", { class: "muted" }, "今天没有打卡安排。"),
-    h("div", { class: "brief-links" },
-      todo && h("button", { type: "button", data: { act: "all-todos" }, on: { click: () => actions.go("todos") } },
-        `全部待办 · ${todo.count} 项未完`, tpl("i-chev")),
-      active("rules") && rules.due.length ? h("button", { type: "button", data: { act: "home-rules" }, on: { click: () => actions.go("rules") } },
-        rules.left ? `规则 · ${rules.left} 条没记` : "规则 · 都记了", tpl("i-chev")) : null,
-      active("money") && h("button", { type: "button", data: { act: "home-money" }, on: { click: () => editMoney(ctx) } }, "记一笔账", tpl("i-chev")),
-      h("button", { type: "button", data: { act: "show-all" }, on: { click: () => actions.showToday("all") } },
-        "全部安排", tpl("i-chev"))));
-}
-
 export function renderToday(root, ctx) {
   const { ix, now, mode, actions, ui } = ctx;
   const tasks = C.todayTasks(ix, now);
-  const back = h("button", { type: "button", class: "brief-back", on: { click: () => actions.showToday() } }, tpl("i-chev"), "今日");
+  const back = ctx.back("today");
   if (ui.home !== "all") {
     const detail = tasks.find((t) => t.mid === ui.home && t.section !== "link");
-    if (!detail) return fill(root, briefHome(tasks, ctx));
-    fill(root, h("div", { class: "col" }, back, taskCard(detail, ctx)));
+    if (!detail) { fill(root, homePage(tasks, ctx)); return; }
+    fill(root, h("div", { class: "col" }, pageHead(ctx, { title: detail.def.name, back }), taskCard(detail, ctx, true)));
     sizeBars(root);
     return;
   }
@@ -353,9 +264,8 @@ export function renderToday(root, ctx) {
   const reminders = tasks.filter((t) => t.remindDue);
   const fold = (key, list) => (list.length ? h("details", { class: "more today-fold", data: { keep: `today-${key}` } },
     h("summary", {}, `${SEC[key]}（${list.length}）`, tpl("i-chev")), h("div", { class: "stack" }, list)) : null);
-  fill(root, h("div", { class: "col" }, back,
-    h("header", { class: "screen-h" }, h("h1", {}, `今天 · ${cnDate(ctx.today)}`),
-      h("p", { class: "muted" }, `${C.fmtHM(p.min)}　·　当前 ${groups.now.length}　·　稍后 ${groups.later.length}　·　已完成 ${groups.done.length}`)),
+  fill(root, h("div", { class: "col" },
+    pageHead(ctx, { title: "全部安排", back, lead: `${cnDate(ctx.today)} ${C.fmtHM(p.min)} · 当前 ${groups.now.length} · 稍后 ${groups.later.length} · 已完成 ${groups.done.length}` }),
     motto,
     mode === "demo" && ui.demoNow ? h("p", { class: "notice" }, tpl("i-shield"), h("span", {}, `演示时间：${p.date} ${C.fmtHM(p.min)}`)) : null,
     reminders.length ? h("p", { class: "notice" }, tpl("i-shield"), h("span", {}, `提醒：${reminders.map((t) => t.def.name).join("、")} 到时间了。`)) : null,
@@ -365,26 +275,55 @@ export function renderToday(root, ctx) {
     // Pledges still come from the state file (PR 2). They sit under the V2 list, not inside it.
     pledgeStrip(ctx),
     h("p", { class: "muted foot" }, "首页只显示没隐藏的模块；排期和进度在本机计算，离线也能记。"),
-    h("button", { type: "button", class: "btn wide", on: { click: () => { actions.pickDate(ctx.today); actions.go("calendar"); } } }, "看今天的手记")));
+    h("button", { type: "button", class: "btn wide", on: { click: () => { actions.pickDate(ctx.today); actions.go("calendar", "today"); } } }, "看今天的手记")));
   sizeBars(root);
+}
+
+// ---------------------------------------------------------------- More
+
+/** Everything that is not on the tab bar, each with a line on how it stands. */
+export function renderMore(root, ctx) {
+  const { ix, today, actions, rules, money } = ctx;
+  const month = totals(filterMoney(money, { month: today.slice(0, 7) }));
+  const yesterday = C.addDays(today, -1);
+  // Under 严格 a record written later never counts, so there is nothing to make up for.
+  const missed = C.journal(ix, yesterday, today).modules.some(({ def, ev }) => ev.status === "missed" && def.strict !== "strict" && Number(def.backfill ?? 3) >= 1);
+  const count = (status) => C.moduleIds(ix).filter((mid) => C.latestDef(ix, mid).status === status).length;
+  const paused = count("paused");
+  const row = (screen, icon, title, text) => h("button", { type: "button", class: "nav-row", data: { go: screen }, on: { click: () => actions.go(screen) } },
+    box(tpl(icon)), h("span", { class: "nav-t" }, h("b", {}, title), h("span", {}, text)), tpl("i-next"));
+  const group = (title, ...rows) => h("section", { class: "group-list" }, h("h2", { class: "group-h" }, title), h("div", { class: "flush" }, rows));
+  fill(root, h("div", { class: "col" }, pageHead(ctx, { title: "更多", note: "功能与设置" }),
+    group("记录", row("money", "i-wallet", "账本", month.count ? `本月支出 ${yuan(month.out)}` : "本月还没记账"),
+      row("rules", "i-checks", "规则", rulesLine(rules))),
+    group("回顾", row("calendar", "i-calendar", "日历与每日手记", missed ? "昨天有漏记，可以补记" : "选一天，看当天的手记"),
+      row("stats", "i-stats", "统计", "每周、每月的完成和漏记")),
+    group("管理", row("modules", "i-modules", "模块", `${count("active")} 个进行中${paused ? `，${paused} 个暂停` : ""}`),
+      row("settings", "i-settings", "设置", "外观、私有仓库、提醒"))));
 }
 
 // ---------------------------------------------------------------- Calendar and the daily journal
 
+const DAY = {
+  done: ["done", "都完成"], part: ["part", "部分"], miss: ["miss", "有漏记"], open: ["open", "进行中"],
+  free: ["free", "无安排"], some: ["some", "有记录"], future: ["next", "还没到"],
+};
+
+/** The days of a month: { cells, marks }, where `marks` are the states that occur (the legend explains those). */
 function monthCells(ix, month, today, selected, actions, todoDates) {
   const first = C.monthStart(month);
-  const last = C.monthEnd(month);
-  const pad = (C.weekday(first) + 6) % 7;
-  const cells = [];
-  for (let i = 0; i < pad; i += 1) cells.push(h("span", { class: "cell none", "aria-hidden": "true" }));
-  for (const d of C.eachDay(first, last)) {
+  const marks = new Set();
+  const cells = Array.from({ length: (C.weekday(first) + 6) % 7 }, () => h("span", { "aria-hidden": "true" }));
+  for (const d of C.eachDay(first, C.monthEnd(month))) {
     const mark = C.dayMark(ix, d, today);
-    const label = { done: "都完成了", part: "完成一部分", miss: "有漏记", open: "进行中", free: "没有安排", some: "有记录", future: "还没到" }[mark];
-    cells.push(h("button", { type: "button", class: `cell jc-${mark}${d === selected ? " sel" : ""}${d === today ? " is-today" : ""}${todoDates.has(d) ? " has-todo" : ""}`,
-      "aria-label": `${cnDate(d)}：${label}${todoDates.has(d) ? "，有待办记录" : ""}`, "aria-pressed": d === selected ? "true" : "false", data: { date: d },
-      on: { click: () => actions.pickDate(d) } }, h("b", { class: "num" }, String(parseDay(d).d))));
+    const [kind, label] = DAY[mark];
+    marks.add(mark);
+    cells.push(h("button", { type: "button", class: `day${mark === "future" ? " future" : ""}${d === today ? " is-today" : ""}`,
+      "aria-label": `${cnDate(d)}：${label}${todoDates.has(d) ? "，有待办" : ""}`, "aria-pressed": String(d === selected), data: { date: d },
+      on: { click: () => actions.pickDate(d) } }, h("b", { class: "num" }, String(parseDay(d).d)),
+      h("span", { class: "day-m" }, dot(kind), todoDates.has(d) ? h("i", { class: "has-todo", "aria-hidden": "true" }) : null)));
   }
-  return cells;
+  return { cells, marks };
 }
 
 function moduleJournal(item, ctx, date) {
@@ -394,7 +333,7 @@ function moduleJournal(item, ctx, date) {
   let target = "";
   if (def.template === "exercise") target = `当时目标：${ev.floor.need} 分钟 · ${ev.floor.reason}`;
   else target = `当时设置：${scheduleText(def)} · ${windowsText(def)} · ${goalText(def)} · ${C.STRICT[def.strict || "flex"]}`;
-  kids.push(h("div", { class: "task-h" }, h("h3", {}, `${def.icon || ""} ${def.name}`), lab(ev.status === "none" ? (ev.entries.length ? null : "none") : ev.status)));
+  kids.push(modHead(def, lab(ev.status === "none" ? (ev.entries.length ? null : "none") : ev.status)));
   kids.push(h("p", { class: "muted small" }, target));
   if (def.template !== "exercise" && ev.recovery && ev.recovery.need < ev.recovery.full && ev.plan === "due") kids.push(h("p", { class: "muted small" }, `当天目标：${ev.recovery.reason}`));
   if (ev.exception) kids.push(h("p", { class: "muted" }, `例外：${C.EXC[ev.exception.kind] || ev.exception.kind}${ev.exception.note ? ` · ${ev.exception.note}` : ""}`));
@@ -489,20 +428,20 @@ export function renderCalendar(root, ctx) {
   const prevM = C.addDays(C.monthStart(month), -1);
   const nextM = C.addDays(C.monthEnd(month), 1);
   const [y, m] = month.split("-").map(Number);
+  const { cells, marks } = monthCells(ix, month, today, selected, actions, todoDates);
   fill(root, h("div", { class: "col" },
-    h("header", { class: "screen-h" }, h("h1", {}, "日历"), h("p", { class: "muted" }, "选择日期，查看或补记当天的手记。")),
+    pageHead(ctx, { title: "日历", back: ctx.back("calendar") }),
     h("section", { class: "card pad", "aria-label": "月历" },
-      h("div", { class: "row monthnav" },
+      h("div", { class: "monthnav" },
         h("button", { type: "button", class: "btn small", "aria-label": "上个月", on: { click: () => actions.setUi({ calMonth: prevM }) } }, "‹"),
         h("b", { class: "num grow" }, `${y}年${m}月`),
         h("button", { type: "button", class: "btn small", "aria-label": "下个月", on: { click: () => actions.setUi({ calMonth: nextM }) } }, "›"),
         h("button", { type: "button", class: "btn small", on: { click: () => actions.setUi({ calMonth: today, calDate: today }) } }, "今天")),
-      h("div", { class: "cal jcal" }, h("div", { class: "cal-head", "aria-hidden": "true" }, WEEK.map((w) => h("span", {}, w))),
-        h("div", { class: "cal-cells" }, monthCells(ix, month, today, selected, actions, todoDates))),
-      h("ul", { class: "legend" }, [["done", "都完成"], ["part", "部分"], ["miss", "有漏记"], ["free", "无安排"]].map(([k, t]) => h("li", {}, h("span", { class: `cell jc-${k}` }), t)),
-        todoDates.size ? h("li", {}, "• 待办") : null)),
-    h("header", { class: "screen-h" }, h("h2", { id: "journal-h" }, `每日手记 · ${cnDate(selected)}`),
-      selected > today ? h("p", { class: "muted" }, "这一天还没到。") : null),
+      h("div", { class: "days" }, WEEK.map((w) => h("span", { class: "days-h", "aria-hidden": "true" }, w)), cells),
+      h("ul", { class: "legend" }, Object.keys(DAY).filter((k) => k !== "future" && marks.has(k)).map((k) => h("li", {}, dot(DAY[k][0]), DAY[k][1])),
+        todoDates.size ? h("li", {}, h("i", { class: "has-todo", "aria-hidden": "true" }), "有待办") : null)),
+    h("h2", { class: "group-h", id: "journal-h" }, `每日手记 · ${cnDate(selected)}`),
+    selected > today ? h("p", { class: "muted" }, "这一天还没到。") : null,
     todos, money,
     j.modules.length ? j.modules.map((it) => moduleJournal(it, ctx, selected)) : !todos && !money && !j.summary ? h("p", { class: "empty" }, "这一天没有安排，也没有记录。") : null,
     selected <= today ? dayExceptions(ctx, selected, j) : null,
@@ -540,17 +479,48 @@ function dayTarget(ctx, date, sel) {
 
 // ---------------------------------------------------------------- Stats
 
+const monthDay = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+
 /** How often a single miss was made good the next time, and how many days were missed in each week. */
 function comebackStats(r, span) {
   if (!r) return null;
   const closed = r.saves + r.breaches;
   const stat = (n, label) => h("span", { class: "stat sm" }, h("b", { class: "stat-n num" }, n), h("span", { class: "stat-l" }, label));
-  const short = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
   return h("div", { class: "back-stats" },
     h("p", { class: "stats" },
       stat(closed ? `${Math.round((r.saves / closed) * 100)}%` : "—", closed ? `隔天接上（${r.saves} / ${closed} 次）` : r.open ? "隔天接上（等下一次）" : "隔天接上（没漏过）"),
       stat(String(r.missed), span === "week" ? "这周漏记" : "这个月漏记")),
-    span === "month" && r.missed ? h("p", { class: "muted small" }, `每周漏记：${r.weeks.map((w) => `${short(w.from)} 起 ${w.missed} 次`).join(" · ")}`) : null);
+    span === "month" && r.missed ? h("p", { class: "muted small" }, `每周漏记：${r.weeks.map((w) => `${monthDay(w.from)} 起 ${w.missed} 次`).join(" · ")}`) : null);
+}
+
+// A day that was not owed (rest, paused) has no mark, like one without a plan.
+const STATUS_DOT = { ontime: "done", late: "late", backfill: "backfill", missed: "miss", exempt: "free", pending: "open", next: "next", some: "some" };
+const MADE = ["ontime", "late", "backfill"];
+
+/** A weekly goal is met or missed by the week. Its days only say that something was recorded. */
+const byWeek = (def) => (def.goal || {}).kind === "weekly" && (def.schedule || {}).kind !== "weekly_n";
+
+/** One dot per day, in weeks from Monday. A month leaves out the weeks in which nothing was planned. */
+function dayStrip(ix, def, s, from, to, span) {
+  const known = new Map(s.days.map((d) => [d.date, byWeek(def) && MADE.includes(d.status) ? "some" : d.status]));
+  const status = (d) => known.get(d) || (d < from || d > to || d <= (s.days.at(-1)?.date || "") || ["none", "paused"].includes(C.planOn(ix, def.mid, d).plan) ? "none" : "next");
+  const days = [...C.eachDay(C.weekStart(from), C.addDays(C.weekStart(to), 6))];
+  const weeks = Array.from({ length: days.length / 7 }, (_, i) => days.slice(i * 7, i * 7 + 7).map((d) => [d, status(d)]))
+    .filter((week) => span === "week" || week.some(([, st]) => !["none", "paused"].includes(st)));
+  const cell = ([d, st]) => (STATUS_DOT[st] ? h("span", { title: `${d} ${{ some: "有记录", next: "还没到" }[st] || C.LABEL[st]}` }, dot(STATUS_DOT[st])) : h("span"));
+  return h("div", { class: `strip strip-${span}`, "aria-hidden": "true" }, weeks.map((week) => h("div", {},
+    span === "week" ? WEEK.map((w) => h("small", {}, w)) : h("small", {}, monthDay(week[0][0])), week.map(cell))));
+}
+
+/** How often each mark occurs. What is counted by the week has no mark, because no single day stands for it. */
+function stripCounts(def, s) {
+  const weekly = byWeek(def);
+  const anyDay = (def.schedule || {}).kind === "weekly_n";
+  const item = (k, n, { text = C.LABEL[k], mark = true, unit = "" } = {}) => h("li", { data: { k } }, mark ? dot(STATUS_DOT[k]) : null, text, " ", h("b", { class: "num" }, String(n)), unit);
+  return h("ul", { class: "legend counts" }, weekly
+    ? [item("some", s.days.filter((d) => MADE.includes(d.status)).length, { text: "有记录" }),
+      item("ontime", s.ontime, { text: "达标", mark: false, unit: " 周" }), item("missed", s.missed, { mark: false, unit: " 周" })]
+    : [...MADE.map((k) => item(k, s[k])), item("missed", s.missed, { mark: !anyDay })], item("exempt", s.exempt));
 }
 
 export function renderStats(root, ctx) {
@@ -559,7 +529,8 @@ export function renderStats(root, ctx) {
   const anchor = ui.statsAnchor || today;
   const from = span === "week" ? C.weekStart(anchor) : C.monthStart(anchor);
   const to = span === "week" ? C.addDays(from, 6) : C.monthEnd(anchor);
-  const label = span === "week" ? `${cnDate(from)} – ${cnDate(to)}` : `${from.slice(0, 4)}年${Number(from.slice(5, 7))}月`;
+  const day = (iso) => cnDate(iso).split(" ")[0];
+  const label = span === "week" ? `${day(from)} – ${day(to)}` : `${from.slice(0, 4)}年${Number(from.slice(5, 7))}月`;
   const prev = span === "week" ? C.addDays(from, -7) : C.addDays(from, -1);
   const next = span === "week" ? C.addDays(from, 7) : C.addDays(to, 1);
   const cards = [];
@@ -575,20 +546,17 @@ export function renderStats(root, ctx) {
     if (def.status === "archived" && !has) continue;
     const done = s.ontime + s.late + s.backfill;
     cards.push(h("section", { class: "card pad smod", data: { mid } },
-      h("div", { class: "task-h" }, h("h3", {}, `${def.icon || ""} ${def.name}`), def.status !== "active" ? h("span", { class: "lab lab-none" }, def.status === "paused" ? "暂停中" : "已归档") : null),
+      modHead(def, def.status !== "active" ? h("span", { class: "lab lab-none" }, def.status === "paused" ? "暂停中" : "已归档") : null),
       h("p", { class: "stats" },
-        h("span", { class: "stat sm" }, h("b", { class: "stat-n num" }, `${done} / ${s.expected}`), h("span", { class: "stat-l" }, "完成 / 应完成")),
+        h("span", { class: "stat sm" }, h("b", { class: "stat-n num" }, `${done} / ${s.expected}`), h("span", { class: "stat-l" }, byWeek(def) ? "达标 / 应达标（周）" : "完成 / 应完成")),
         h("span", { class: "stat sm" }, h("b", { class: "stat-n num" }, fmtNum(s.total)), h("span", { class: "stat-l" }, `累计${s.unit}`))),
-      h("ul", { class: "counts" }, [["ontime", s.ontime], ["late", s.late], ["backfill", s.backfill], ["missed", s.missed], ["exempt", s.exempt]].map(([k, n]) =>
-        h("li", { data: { k } }, lab(k), h("b", { class: "num" }, String(n))))),
-      comebackStats(C.recoveryStats(ix, mid, from, to, today), span),
-      h("div", { class: "strip", "aria-hidden": "true" }, s.days.map((d) => h("span", { class: `cell st-${d.status}`, title: `${d.date} ${C.LABEL[d.status] || ""}` })))));
+      dayStrip(ix, def, s, from, to, span), stripCounts(def, s),
+      comebackStats(C.recoveryStats(ix, mid, from, to, today), span)));
   }
   fill(root, h("div", { class: "col" },
-    h("header", { class: "screen-h" }, h("h1", {}, "统计"), h("p", { class: "muted" }, "休市、例外和暂停日不计。隔天接上：漏了一天，下一次就做到。")),
-    h("div", { class: "row monthnav" },
-      h("button", { type: "button", class: `btn small${span === "week" ? " primary" : ""}`, "aria-pressed": String(span === "week"), on: { click: () => actions.setUi({ statsSpan: "week" }) } }, "周"),
-      h("button", { type: "button", class: `btn small${span === "month" ? " primary" : ""}`, "aria-pressed": String(span === "month"), on: { click: () => actions.setUi({ statsSpan: "month" }) } }, "月"),
+    pageHead(ctx, { title: "统计", back: ctx.back("stats"), lead: "休市、例外和暂停日不计。隔天接上：漏了一天，下一次就做到。" }),
+    seg("统计范围", [["week", "周"], ["month", "月"]], span, (v) => actions.setUi({ statsSpan: v })),
+    h("div", { class: "monthnav" },
       h("button", { type: "button", class: "btn small", "aria-label": "上一段", on: { click: () => actions.setUi({ statsAnchor: prev }) } }, "‹"),
       h("b", { class: "grow num" }, label),
       h("button", { type: "button", class: "btn small", "aria-label": "下一段", on: { click: () => actions.setUi({ statsAnchor: next }) } }, "›")),
@@ -599,32 +567,30 @@ export function renderStats(root, ctx) {
 // ---------------------------------------------------------------- Modules list
 
 export function renderModules(root, ctx) {
-  const { ix, actions, today } = ctx;
+  const { ix, actions, today, ui } = ctx;
   const { ids, hidden } = C.homeOrder(ix);
   const live = ids.filter((mid) => (C.latestDef(ix, mid) || {}).status !== "archived");
   const archived = ids.filter((mid) => (C.latestDef(ix, mid) || {}).status === "archived");
+  const sorting = Boolean(ui.modSort);
   const row = (mid, i, list) => {
     const def = C.latestDef(ix, mid);
-    const status = def.status === "paused" ? "暂停中" : def.status === "archived" ? "已归档" : hidden.has(mid) ? "首页隐藏" : "进行中";
     const sub = def.template === "todo" ? "一次性任务，可设截止时间" : def.template === "money" ? "每日收支，按月和分类汇总" :
       C.TRACKED.has(def.template || "custom") ? `${scheduleText(def)} · ${windowsText(def)} · ${goalText(def)}` : "原有功能，可在这里停用或隐藏";
-    return h("li", { class: "modrow", data: { mid } },
-      h("div", { class: "modrow-t" }, h("b", {}, `${def.icon || ""} ${def.name}`), h("span", { class: "muted small" }, `${status} · ${sub}`),
-        def.from > today ? h("span", { class: "muted small" }, `新设置 ${def.from} 起生效`) : null),
-      h("div", { class: "modrow-b" },
-        def.template === "todo" ? h("button", { type: "button", class: "btn small primary", on: { click: () => actions.go("todos") } }, "清单") : null,
-        def.template === "money" ? h("button", { type: "button", class: "btn small primary", on: { click: () => actions.go("money") } }, "账本") : null,
-        list ? h("button", { type: "button", class: "btn small", "aria-label": `${def.name} 上移`, disabled: i === 0, on: { click: () => actions.moveModule(mid, -1) } }, "↑") : null,
-        list ? h("button", { type: "button", class: "btn small", "aria-label": `${def.name} 下移`, disabled: i === list.length - 1, on: { click: () => actions.moveModule(mid, 1) } }, "↓") : null,
-        h("button", { type: "button", class: "btn small", data: { act: `hide-${mid}` }, on: { click: () => actions.toggleHidden(mid) } }, hidden.has(mid) ? "显示" : "隐藏"),
-        h("button", { type: "button", class: "btn small", data: { act: `edit-${mid}` }, on: { click: () => actions.openEditor(mid) } }, "编辑")));
+    const move = (label, sign, delta, off) => h("button", { type: "button", class: "btn small", "aria-label": `${def.name} ${label}`, disabled: off, on: { click: () => actions.moveModule(mid, delta) } }, sign);
+    return h("li", { class: "modrow", data: { mid } }, box(modSign(def)),
+      h("button", { type: "button", class: "modrow-t", data: { act: `edit-${mid}` }, on: { click: () => actions.openEditor(mid) } },
+        h("b", {}, def.name), h("span", {}, `${def.status === "paused" ? "暂停中 · " : ""}${sub}`), def.from > today ? h("span", {}, `新设置 ${def.from} 起生效`) : null),
+      !list ? null : sorting ? h("span", { class: "modrow-b" }, move("上移", "↑", -1, i === 0), move("下移", "↓", 1, i === list.length - 1))
+        : h("button", { type: "button", class: "sw", role: "switch", "aria-checked": String(!hidden.has(mid)), "aria-label": `在首页显示${def.name}`, data: { act: `hide-${mid}` }, on: { click: () => actions.toggleHidden(mid) } }));
   };
   fill(root, h("div", { class: "col" },
-    h("header", { class: "screen-h" }, h("h1", {}, "模块"), h("p", { class: "muted" }, "可调整首页顺序。暂停会停止排期，归档保留历史。")),
-    h("button", { type: "button", class: "btn primary wide", data: { act: "new-module" }, on: { click: () => actions.openEditor(null) } }, "新建模块"),
-    h("section", { class: "card pad" }, h("ul", { class: "modlist" }, live.map((mid, i) => row(mid, i, live)))),
-    archived.length ? h("details", { class: "more card pad", data: { keep: "mod-archived" } }, h("summary", {}, `已归档（${archived.length}）`, tpl("i-chev")),
-      h("ul", { class: "modlist" }, archived.map((mid, i) => row(mid, i, null)))) : null));
+    pageHead(ctx, { title: "模块", back: ctx.back("modules"), lead: "点名称编辑，开关决定首页显示不显示。暂停会停止排期，归档保留历史。" }),
+    h("div", { class: "duo" },
+      h("button", { type: "button", class: "btn soft", data: { act: "new-module" }, on: { click: () => actions.openEditor(null) } }, tpl("i-plus"), "新建模块"),
+      h("button", { type: "button", class: "btn", "aria-pressed": String(sorting), data: { act: "sort-modules" }, on: { click: () => actions.setUi({ modSort: !sorting }) } }, sorting ? "排好了" : "调整顺序")),
+    h("ul", { class: "flush" }, live.map((mid, i) => row(mid, i, live))),
+    archived.length ? h("details", { class: "more", data: { keep: "mod-archived" } }, h("summary", {}, `已归档（${archived.length}）`, tpl("i-chev")),
+      h("ul", { class: "flush" }, archived.map((mid, i) => row(mid, i, null)))) : null));
 }
 
 // ---------------------------------------------------------------- the entry form
@@ -685,8 +651,8 @@ export function renderForm(root, ctx) {
   const set = (k) => (v) => { work.values[k] = v; persist(); };
   const kids = [];
   const backfill = f.date < open;
-  kids.push(h("header", { class: "screen-h" }, h("h1", {}, `${def.icon || ""} ${def.name}`),
-    h("p", { class: "muted" }, `${cnDate(f.date)}${backfill ? " · 补记" : ""}${editing ? " · 修改（保留原始填写时间）" : ""}${saved ? " · 已从草稿恢复" : ""}`)));
+  kids.push(pageHead(ctx, { title: def.name, back: { label: "返回", go: () => actions.closeForm(store.draft(key) ? "没提交，草稿留在本机。" : "") },
+    lead: `${cnDate(f.date)}${backfill ? " · 补记" : ""}${editing ? " · 修改（保留原始填写时间）" : ""}${saved ? " · 已从草稿恢复" : ""}` }));
   const atBox = h("input", { type: "datetime-local", class: "field", id: "f-at", value: work.at, on: { input: (e) => { work.at = e.target.value; persist(); } } });
   kids.push(h("section", { class: "card pad" },
     h("label", { class: "form-row", for: "f-at" }, h("span", {}, "活动发生时间"), atBox),
@@ -748,8 +714,7 @@ export function renderForm(root, ctx) {
     h("button", { type: "button", class: "btn primary big", data: { act: "submit" }, on: { click: () => actions.submitForm(def, f, work) } }, "提交"),
     h("button", { type: "button", class: "btn big", data: { act: "keep-draft" }, on: { click: () => { persist(); actions.closeForm("草稿已存在本机。") } } }, "存草稿")),
     h("p", { class: "muted small" }, missing.length ? `提交前还要填：${missing.join("、")}。草稿随打随存，刷新也在。` : "必填项都齐了。"),
-    saved ? h("button", { type: "button", class: "btn wide", data: { act: "drop-draft" }, on: { click: () => { actions.dropDraft(key); actions.closeForm("草稿已丢弃。"); } } }, "丢弃草稿") : null,
-    h("button", { type: "button", class: "btn wide", on: { click: () => actions.closeForm("") } }, "返回"));
+    saved ? h("button", { type: "button", class: "btn quiet bad", data: { act: "drop-draft" }, on: { click: () => { actions.dropDraft(key); actions.closeForm("草稿已丢弃。"); } } }, "丢弃草稿") : null);
   fill(root, h("div", { class: "col" }, kids));
 }
 
@@ -809,12 +774,12 @@ export function renderEditor(root, ctx) {
     h("input", { class: "field", value: value ?? "", ...extra, on: { input: (e) => onInput(e.target.value) } }));
   const select = (label, value, options, onChange) => h("label", { class: "form-row" }, h("span", {}, label),
     h("select", { class: "field", on: { change: (e) => onChange(e.target.value) } }, Object.entries(options).map(([k, t]) => h("option", { value: k, selected: String(value) === k }, t))));
-  const dayPicker = (cur, onChange, legend) => h("fieldset", { class: "tags" }, h("legend", {}, legend),
+  const dayPicker = (cur, onChange, legend) => h("fieldset", { class: "tags weekdays" }, h("legend", {}, legend),
     [1, 2, 3, 4, 5, 6, 0].map((n) => h("label", { class: "tagopt" }, h("input", { type: "checkbox", value: String(n), checked: (cur || []).map(Number).includes(n),
       on: { change: (e) => onChange([...e.target.closest("fieldset").querySelectorAll("input:checked")].map((x) => Number(x.value))) } }), h("span", {}, WD_NAMES[n]))));
 
-  const kids = [h("header", { class: "screen-h" }, h("h1", {}, mid ? `编辑：${base.name}` : "新建模块"),
-    h("p", { class: "muted" }, "改动从「生效日期」起算，之前的日子仍按当时的设置判定。"))];
+  const kids = [pageHead(ctx, { title: mid ? base.name : "新建模块", back: { label: "模块", go: () => actions.closeEditor(store.draft(key) ? "没保存，改动留在草稿里。" : "") },
+    lead: "改动从「生效日期」起算，之前的日子仍按当时的设置判定。" })];
 
   kids.push(h("section", { class: "card pad" }, h("h2", { class: "card-h" }, "内容"),
     input("名称", d.name, (v) => { d.name = v; persist(); }, { id: "ed-name", maxlength: "30" }),

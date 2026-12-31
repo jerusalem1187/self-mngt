@@ -180,7 +180,7 @@ it("演示：接上、规则、账本、日历文件和确认框", async (t) => 
   const ics = readFileSync(join(downloads, "reminders.ics"), "utf8").replace(/\r\n /g, "");
   assert.deepEqual([...ics.matchAll(/DTSTART:(\S+)/g)].map((m) => m[1]).sort(), ["20261126T193000", "20261126T203000", "20261126T213000", "20261126T221500"]);
   assert.doesNotMatch(ics, /油条|豆浆|分钟/);
-  assert.match(await b.text("#set-msg"), /已生成 reminders\.ics，里面有 4 条重复提醒/);
+  assert.match(await b.text("#toast"), /已生成 reminders\.ics，里面有 4 条重复提醒/);
 
   // ---------------- clearing asks, and says how much would go
   const waiting = () => b.eval(`JSON.parse(localStorage.getItem("lifesci.demo.queue.v1") || "[]").length`);

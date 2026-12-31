@@ -3,7 +3,8 @@
 // what is on screen and puts it back.
 //
 // What is kept: the current screen, which <details data-keep> are open, the scroll position of
-// every [data-scroll] pane, and the value of every [data-draft] field.
+// every [data-scroll] pane, the value of every [data-draft] field, and over a re-render the control
+// that has the focus.
 // What is never kept: password fields and anything marked data-secret.
 
 export const KEY = "lifesci.ui.v1";
@@ -64,6 +65,31 @@ export function restoreScroll(root, state = {}) {
   }
 }
 
+/**
+ * Remember the control that has the focus; the function returned gives it back after a re-render. Controls that
+ * say the same are told apart by their place. One that now says something else is found by its id or data-*, and
+ * one that is gone leaves the focus to the first button of its [data-mid] card. Text fields are left out: what
+ * was typed is not in the new one.
+ */
+function holdFocus() {
+  const el = document.activeElement;
+  const pane = el && el.matches("button, summary, select, [type=checkbox], [type=radio]") && el.closest("[data-scroll]");
+  if (!pane) return () => {};
+  const is = (x) => [x.tagName, x.id, x.name, x.value, JSON.stringify(x.dataset)].join("|");
+  const says = (x) => `${is(x)}|${x.getAttribute("aria-label") || x.textContent}`;
+  const like = (same) => [...pane.querySelectorAll(el.tagName)].filter((x) => same(x) === same(el));
+  const place = like(says).indexOf(el);
+  const card = el.closest("[data-mid]")?.dataset.mid;
+  return () => {
+    if (el.isConnected) return;
+    const twins = like(says).filter((x) => !x.disabled);
+    const named = like(is);
+    const next = twins[place] || twins.at(-1) || (named.length === 1 && !named[0].disabled && named[0])
+      || (card && pane.querySelector(`[data-mid="${CSS.escape(card)}"] button, button[data-mid="${CSS.escape(card)}"]`));
+    if (next) next.focus({ preventScroll: true });
+  };
+}
+
 export function save(storage, state) {
   try { storage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* storage full or blocked: the state stays in memory */ }
 }
@@ -113,8 +139,10 @@ export function attach(root, storage, win = window) {
       snap();
       for (const prefix of gone) forget(state, prefix);
       gone = [];
+      const refocus = holdFocus();
       fn();
       restore(root, state);
+      refocus();
       save(storage, state);
     },
     go(screen) { snap(); state.screen = screen; root.dataset.screen = screen; save(storage, state); restoreScroll(root, state); },

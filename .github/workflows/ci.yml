@@ -41,3 +41,5 @@ jobs:
         run: node --test tests/todos-e2e.mjs
       - name: Coming back, rules, ledger and calendar file
         run: node --test tests/ledger-e2e.mjs
+      - name: Bento home, quick entry, undo and layout
+        run: node --test tests/bento-e2e.mjs

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { buildIndex } from "../core.js";
 import { Queue, V2, flush, SyncError, validateRecord } from "../sync.js";
 import { Store, readRemote } from "../store2.js";
-import { todoGroup, todoList } from "../todos.js";
+import { latestVersion, todoGroup, todoList } from "../todos.js";
 
 const task = {
   v: 2, type: "todo", mid: "todo", id: "event-1", tid: "task-1", rev: 1,
@@ -19,6 +19,8 @@ test("edits, completion, reopening and removal merge by task id even with shuffl
   assert.deepEqual(todoList(buildIndex([done, edit, task, edit])), [done]);
   assert.deepEqual(todoList(buildIndex([edit, reopened, done])), [reopened]);
   assert.deepEqual(todoList(buildIndex([removed, done, edit, reopened, task])), []);
+  assert.deepEqual(latestVersion(buildIndex([removed, done, edit, reopened, task]), "todo", "task-1"), removed, "a deletion is a version too");
+  assert.equal(latestVersion(buildIndex([task]), "todo", "task-2"), null);
   const conflict = { ...edit, id: "event-6", title: "新时间" };
   const later = { ...edit, id: "event-7", rec: "2026-12-31T14:00:00Z" };
   assert.deepEqual(todoList(buildIndex([conflict, edit])), [conflict]);
